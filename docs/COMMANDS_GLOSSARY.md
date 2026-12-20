@@ -213,3 +213,15 @@ viewport**, choose an axis, **Pose with gizmo**, **Set 0 position**, **Set 1 pos
 then **Apply travel limits**. **Parent group** / **Pick parent in viewport** builds
 the hierarchy. **Animate** contains the completed control sliders and keys.
 **Advanced joints, controls & cylinders** retains precise numeric configuration.
+
+## Planner 4D session checks (2026-12-20)
+
+Use these controls in the intended working copy. The [Learning Log](LEARNING_LOG.md) records the outcome and where to resume.
+
+| Control | What it tells you |
+|---|---|
+| **BIM, Simulations & Reality Capture → Activity Table → Search activities by name or code → Browse** | Enter the activity code and open the count in its row. Check the individual links before placing equipment. On T-0005, the third link was the excavator already on site. |
+| **3D Site tools → Asset library** and **Site objects** | Check the catalogue and the placements separately. A Ready asset can be available for reuse without being placed, scheduled or visible in the current view. |
+| **3D graphics unavailable → Technical details → Retry 3D view** | Read the graphics error and retry the viewer. A disabled renderer can leave the schedule readable while the model cannot draw. Preserve saved materials and project data. |
+| **Save issues → details** | Inspect the file messages before taking recovery action. A saved file that failed to download on reload is different from an edit that failed to save. |
+| **Export Video** | Render from the verified Planner sequence. Keep the native export distinct from later cuts, titles and overlays. This was used for the December Level 11 sequence. |

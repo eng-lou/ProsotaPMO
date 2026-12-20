@@ -9326,3 +9326,15 @@ The RST Sample IFC exports pile caps and six-metre steel pipe piles as IfcSlab. 
 On a site with vertical sides, generate the remaining soil and removed soil directly from each excavation footprint and formation elevation. Overlapping cuts expose the deeper floor. Through-cuts open the underside. For round shafts the simulation can use the common end profile after checking the barrel, winding and closed solid with a maximum radial deviation of 3 mm. Other irregular solids retain their measured mesh for the foundation phases.
 
 On an eight-metre-deep test base, all 294 cap and pile positions from the matching IFC hit soil at the expected depth from above and the site base from below. All five phase meshes passed the closed-solid check. A Chromium regression reloads a generated ground GLB with a soil finish and varies the backdrop to distinguish a real through-cut from a shallow dig.
+
+### 20 December 2026 - Fort Tower 4D handover and browser recovery
+
+The 14 December session used Planner's project import, activity links, camera tracks and **Export Video**. The Level 11 five-day cycle is the reference for the editable sequence. Trimming and presentation graphics came after the native export. The successful session record does not identify the browser. The separate excavation film is a visual reference only. It does not complete the activity in Planner.
+
+On 20 December, Stable Web 0.2.50 opened **Fort Tower - 4D Construction Sequence** in cloud Chrome. The activity table and site list loaded. **T-0005** already had three links under **Browse** — the excavation footprint, the earth perimeter and **EX-01 / North excavation face**. The earlier export has only the two ground links. Reusing it wholesale would lose the later excavator placement.
+
+**Retry 3D view** still reported a disabled WebGL renderer. The warnings for 42 saved files, including the IFC, described failed downloads on reload. Sign-in, access to a local browser tab, model retrieval and graphics startup are separate checks. These results do not establish data loss. No project edits were made during this check.
+
+**Resume at T-0005.** Use the existing working copy and preserve the original Fort Tower. Confirm the model renders, inspect the ground and the existing excavator, then author the cut, loading and haulage in Planner. Check Journey timing against the activity, scrub both ways, save, reopen and verify native playback and export before continuing to T-0006. Keep plant, paths, materials and camera timing editable.
+
+**Session practice.** Start with this log and the [Commands Glossary](COMMANDS_GLOSSARY.md). Check both ends of this file because dates are mixed. Reconcile the latest relevant entries with the live state. Before a handover, record decisions, checks, unresolved issues and the next action here. Update the glossary with the controls or commands used, then verify both records.
