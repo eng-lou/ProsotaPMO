@@ -241,3 +241,11 @@ Controls checked in source on main at `21fcf49`. See the [Learning Log](LEARNING
 Confirm **Sign out** is visible and read the current project title before opening the 4D workspace. Under **Technical details**, check the renderer status. In **Save issues**, group the named files by model or equipment prefix and read the failure stage. Close the list with the same button to preserve the warnings. Use **Activity Table → Browse** to check saved links separately. A visible link does not prove the geometry loaded.
 
 **Microsoft Edge handover (2026-12-22).** On the Planner tab, open **Extensions → ChatGPT** and choose the existing conversation from recent chats. In the desktop app, use the **@** menu to select **Edge** in a chat with computer access. Confirm the selected browser and tab title before acting. See [browser extension instructions](https://learn.chatgpt.com/docs/chrome-extension). This is a recovery procedure, pending a live connection.
+
+### Native earthworks and camera exports (2026-12-22)
+
+- **Layout tools → Scatter in zone → Use an existing scene object → Use object as source.** Select a separated part and create a reusable asset. Cancel the scatter if only the source is needed. Place an independent copy for the attachment controls.
+- **IFC Data → Bulk Activity Link.** Check the selected objects, add the arrival and departure links separately and compare each confirmed count with the selection. Scrub before, during and after the shift.
+- **Camera Presets → Load saved camera motion → Follow construction time.** Choose the multi-shot sequence. Check the order, duration and first frame before using **Export Video**. Deselect objects to clear handles. **Show All** also restores deliberately hidden items.
+- **Render / Capture Settings → 4K UHD.** For a full-frame view clear **Project Title** and **Narrative**, disable **Gantt Chart (top)** and **Activity Table (left)**, and use **Left (main)** for a short caption. Enable **Render every frame** and leave **Draft quality** off.
+- **Reporting & Controls → Add Widget → 4D Video.** Select the newest recording. Check its decoded dimensions and duration, then review ground contact, discharge and departure. Return to the 4D workspace without saving a temporary dashboard layout.

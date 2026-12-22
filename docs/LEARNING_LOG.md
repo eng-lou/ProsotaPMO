@@ -9356,3 +9356,13 @@ On 20 December, Stable Web 0.2.50 opened **Fort Tower - 4D Construction Sequence
 **Loading correction.** On main at `21fcf49`, `SiteToolsPanel.tsx` excludes extracted parts from the attachment editor. Prepared a standalone static load from HT-01's Earth mesh. Verified all 1,744 triangles, five material groups and placement relative to the original truck offline. Use one empty truck and the independent load. The previously proposed in-app split cannot expose the required controls.
 
 EX-01's ten-second clip starts tipping at 5.00 s, holds full tip from 6.125 to 6.50 s and starts the return swing at 7.25 s. During recovery the bucket reaches about 3.04 m above the excavator base. The mound peaks at 3.46 m above the truck base. Check heights and horizontal clearance together in the live section before revealing the load or moving HT-01. A clash has not been established. Test timed actions and the native export as described above.
+
+### 22 December 2026 - Native excavation playback in desktop Edge
+
+The earlier browser access issue was resolved. The existing Planner tab in desktop Edge loaded the 3D model and rendered the working copy. Both the activity links and the three saved camera shots survived reopening. The original model was left untouched.
+
+An extracted part could be reused as an independent asset through the scatter source control. Timed attachments then showed soil in the bucket and successive loads in the truck during a route stop. The embedded machine animation can run independently while scrubbing. Check contact and discharge in the exported frames. These loads are visual cues. The stockpile does not shrink and the crew figures hold their poses.
+
+A solid ground removal profile avoided a speckled overlap. A shallow surface closed the opening below the cut. Check the later piling view before changing the surface height. The pile heads remained visible.
+
+The project video player confirmed a 60-second, 3840 × 2160 native export. A second 4K export with the temporary tables hidden was checked in the player. They stayed hidden on returning to the model. Before starting the piling sequence, check the transition from the empty workface to the first pile installation. No software release was made.
