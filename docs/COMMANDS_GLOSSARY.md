@@ -234,3 +234,7 @@ Use these controls in the intended working copy. The [Learning Log](LEARNING_LOG
 - **Construction actions & attachments → Attach this object to a worker or machine.** Select the load, set **Follow object** to the travelling truck and **Attach to** to its bed or origin. Set **Attach at** and **Release at**, enable **Show only while attached** and check **See attachment**. Scrub across both boundaries after any timing change. This is a visual load cue.
 
 Controls checked in source on main at `21fcf49`. See the [Learning Log](LEARNING_LOG.md) for live verification status.
+
+### Distinguish access from model loading (2026-12-22)
+
+Confirm **Sign out** is visible and read the current project title before opening the 4D workspace. Under **Technical details**, check the renderer status. In **Save issues**, group the named files by model or equipment prefix and read the failure stage. Close the list with the same button to preserve the warnings. Use **Activity Table → Browse** to check saved links separately. A visible link does not prove the geometry loaded.
