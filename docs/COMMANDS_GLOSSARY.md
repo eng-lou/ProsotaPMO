@@ -225,3 +225,12 @@ Use these controls in the intended working copy. The [Learning Log](LEARNING_LOG
 | **3D graphics unavailable → Technical details → Retry 3D view** | Read the graphics error and retry the viewer. A disabled renderer can leave the schedule readable while the model cannot draw. Preserve saved materials and project data. |
 | **Save issues → details** | Inspect the file messages before taking recovery action. A saved file that failed to download on reload is different from an edit that failed to save. |
 | **Export Video** | Render from the verified Planner sequence. Keep the native export distinct from later cuts, titles and overlays. This was used for the December Level 11 sequence. |
+
+### Check a tipper load and route pause (2026-12-22)
+
+- **Read-only GLB check.** Use Python `zipfile` to read each GLB. Read the JSON chunk length with `struct.unpack_from('<I', data, 12)[0]`, then decode that many bytes starting at offset 20 with `json.loads`. Compare node names, transforms and mesh positions. Check the animation sampler input time range for the dig cycle.
+- **Inspect construction parts → Individual meshes.** On a spare static, unbound placement only, check for a separate load. Extracting replaces that placement with individual objects. Keep the load and avoid duplicate truck parts. Leave the animated excavator intact.
+- **Journey timing → Manual start and travel speed → Add timed stops.** Set a key at the loading point and use **Pause here**. Link the truck to the activity and select **Fit to**. Check the pause again after fitting.
+- **Construction actions & attachments → Attach this object to a worker or machine.** Select the load, set **Follow object** to the travelling truck and **Attach to** to its bed or origin. Set **Attach at** and **Release at**, enable **Show only while attached** and check **See attachment**. Scrub across both boundaries after any timing change. This is a visual load cue.
+
+Controls checked in source on main at `21fcf49`. See the [Learning Log](LEARNING_LOG.md) for live verification status.

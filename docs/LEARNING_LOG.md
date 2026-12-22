@@ -9338,3 +9338,11 @@ On 20 December, Stable Web 0.2.50 opened **Fort Tower - 4D Construction Sequence
 **Resume at T-0005.** Use the existing working copy and preserve the original Fort Tower. Confirm the model renders, inspect the ground and the existing excavator, then author the cut, loading and haulage in Planner. Check Journey timing against the activity, scrub both ways, save, reopen and verify native playback and export before continuing to T-0006. Keep plant, paths, materials and camera timing editable.
 
 **Session practice.** Start with this log and the [Commands Glossary](COMMANDS_GLOSSARY.md). Check both ends of this file because dates are mixed. Reconcile the latest relevant entries with the live state. Before a handover, record decisions, checks, unresolved issues and the next action here. Update the glossary with the controls or commands used, then verify both records.
+
+### 22 December 2026 - Fort Tower T-0005, one editable load cycle
+
+**Checked offline.** The saved EX-01 asset has a ten-second `Excavate and discharge` clip. The empty and loaded HT-01 files share nine truck parts with matching positions. The loaded file adds a separate `Earth` mesh. These checks concern the sample files. The live placements still need to be checked. Desktop Edge was unavailable in this session. No browser was used and no Planner project was changed.
+
+**Decision.** Planner's [soil model](SOIL_SIMULATION.md) on main at `21fcf49` does not transfer material between machines. Test a timed visual load using the separate Earth part and a single travelling tipper. Keep the existing EX-01. Do not overlay the combined haulage clip or replace the working copy.
+
+**Next in Planner.** Confirm the model renders and check the cut in section. Run HT-01 from the west, pause at the north face, show the load at discharge and leave to the east. Check bed alignment through the turn and timing against T-0005 in both playback directions. Save, reopen and verify a short native export before T-0006. The attachment and timing remain untested in the live project.
