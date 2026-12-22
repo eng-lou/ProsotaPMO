@@ -238,3 +238,5 @@ Controls checked in source on main at `21fcf49`. See the [Learning Log](LEARNING
 ### Distinguish access from model loading (2026-12-22)
 
 Confirm **Sign out** is visible and read the current project title before opening the 4D workspace. Under **Technical details**, check the renderer status. In **Save issues**, group the named files by model or equipment prefix and read the failure stage. Close the list with the same button to preserve the warnings. Use **Activity Table → Browse** to check saved links separately. A visible link does not prove the geometry loaded.
+
+**Microsoft Edge handover (2026-12-22).** On the Planner tab, open **Extensions → ChatGPT** and choose the existing conversation from recent chats. In the desktop app, use the **@** menu to select **Edge** in a chat with computer access. Confirm the selected browser and tab title before acting. See [browser extension instructions](https://learn.chatgpt.com/docs/chrome-extension). This is a recovery procedure, pending a live connection.
