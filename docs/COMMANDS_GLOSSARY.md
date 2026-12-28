@@ -263,3 +263,8 @@ Confirm **Sign out** is visible and read the current project title before openin
 - **Prosota Planner → Web and Windows.** Check the release channel before testing the web action and Windows link. The homepage assertions in `frontend/tests/retirement.smoke.mjs` cover the introduction, section order and portfolio interactions.
 
 - **GitHub → commit checks → Vercel → Details.** Check the branch and the commit first. The deployment status and the preview comments check are separate. Open the build log to find the first failing step. A passing comments check does not confirm a successful build.
+
+### Review the standalone homepage (2026-12-28)
+
+- In the private review page, use **View examples** for the three portfolio demonstrations. Use **Prosota Planner → +2 weeks** for the separate delay example.
+- **Back to preview** closes the explanation shown for Planner account and installer actions. **Open prosota.com** goes to the live website in a separate tab. Keep account and installation checks separate from a visual review.
