@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ProsotaLogo } from './ProsotaLogo'
 import { PlannerReleases } from './PlannerReleases'
+import { DeliverablePortfolio } from './DeliverablePortfolio'
 import './HomePage.css'
 
 const navigation = [
   ['hp-main', 'Home'],
-  ['software', 'Software'],
   ['consultancy', 'Consultancy'],
+  ['software', 'Software'],
   ['training', 'Training'],
   ['about', 'About us'],
 ]
@@ -15,37 +16,37 @@ const sectors = [
   {
     name: 'Buildings',
     image: '/company/construction.webp',
-    copy: 'Software, consultancy and practical training to help teams plan, control and simulate building projects from foundations to fit-out.',
+    copy: 'Test the floor cycle before the first concrete pour.',
   },
   {
     name: 'Infrastructure',
     image: '/company/infrastructure.webp',
-    copy: 'Test a bridge build in 4D to see when crews need access, where temporary works go and how traffic can keep moving.',
+    copy: 'Plan bridge works around live traffic.',
   },
   {
     name: 'Energy',
     image: '/company/energy.webp',
-    copy: 'Match equipment deliveries to installation windows, crew availability and commissioning dates on energy projects.',
+    copy: 'Align equipment deliveries with installation windows.',
   },
   {
     name: 'Engineering',
     image: '/company/engineering.webp',
-    copy: 'Trace a design change through procurement and installation to see which handover dates are at risk.',
+    copy: 'Trace design changes through to handover.',
   },
 ]
 
 const services = [
   {
+    id: 'consultancy',
+    title: 'Consultancy',
+    summary: 'Contractors, consultancies and project owners can commission Prosota to deliver a defined package of work.',
+    icon: <><path d="M5 35V21h7v14M17 35V15h7v20M29 35V9h6v26M3 35h34M4 14l9-8 7 3 11-7m-7 0h7v6" /></>,
+  },
+  {
     id: 'software',
     title: 'Software',
     summary: 'Bring schedules, costs, resources, risk and 4D/5D BIM together in Prosota Planner.',
     icon: <><rect x="3" y="4" width="34" height="26" rx="2.5" /><path d="M14 36h12M20 30v6M9 11h10v4H9zM16 19h14v4H16z" /></>,
-  },
-  {
-    id: 'consultancy',
-    title: 'Consultancy',
-    summary: 'Work with us to build a programme, assess delays or simulate a construction sequence.',
-    icon: <><path d="M5 35V21h7v14M17 35V15h7v20M29 35V9h6v26M3 35h34M4 14l9-8 7 3 11-7m-7 0h7v6" /></>,
   },
   {
     id: 'training',
@@ -141,10 +142,14 @@ function SectorHero() {
       <div className="hp-wrap hp-hero-inner">
         <div className="hp-hero-copy">
           <h1 id="hp-heading">Plan. Control.<br />Simulate. <em>Deliver.</em></h1>
-          <p aria-live="polite" aria-atomic="true">{sector.copy}</p>
+          <p>
+            Specialist project planning, controls and digital delivery for clients, contractors and delivery partners.
+            We combine consultancy, our own software and practical training to help teams plan complex projects,
+            test construction sequences and make informed delivery decisions.
+          </p>
           <div className="hp-actions">
-            <a className="hp-button" href="#capabilities">Explore services <Arrow direction="down" /></a>
-            <a className="hp-button hp-secondary" href="#software">Prosota Planner <Arrow direction="up-right" /></a>
+            <a className="hp-button" href="#consultancy">Consultancy <Arrow direction="down" /></a>
+            <a className="hp-button hp-secondary" href="#software">Prosota Planner <Arrow direction="down" /></a>
           </div>
         </div>
         <div className="hp-sectors" role="group" aria-label="Sectors we work in">
@@ -153,6 +158,7 @@ function SectorHero() {
               <button key={name} aria-pressed={slide === i} onClick={() => setSlide(i)}>{name}</button>
             ))}
           </div>
+          <span className="hp-sector-example" aria-live="polite" aria-atomic="true">{sector.copy}</span>
           <div className="hp-controls">
             <button aria-label="Previous sector" onClick={() => change(-1)}><Arrow direction="left" /></button>
             <button aria-label="Next sector" onClick={() => change(1)}><Arrow /></button>
@@ -328,17 +334,49 @@ function ProgrammePreview() {
 const consultancy = [
   [
     'Planning and scheduling',
-    'We build and review programmes, check the critical path and test recovery options against milestones, access dates and available resources.',
+    'An editable programme, a critical path review and a prioritised list of actions to protect key milestones. Where dates are at risk, you can compare recovery options.',
   ],
   [
     'Project controls and analytics',
-    'We compare progress and spend with the baseline, trace changes to their source and build dashboards that show where a decision is needed.',
+    'A dashboard and automated reporting pack linked to your schedule and cost data, with agreed performance measures and instructions for each reporting cycle.',
   ],
   [
-    'BIM and construction simulation',
-    'We connect your model to the programme and visualise the build in 4D. Compare methods, check site logistics and explain the sequence to clients and delivery teams.',
+    'BIM and 4D construction simulation',
+    'An editable model linked to your programme, a sequence video for briefings and a record of access conflicts, logistics constraints and alternative methods.',
   ],
 ]
+
+function Consultancy() {
+  return (
+    <section id="consultancy" className="hp-tint" aria-labelledby="hp-consultancy-title">
+      <div className="hp-wrap hp-block hp-split hp-consultancy">
+        <div>
+          <p className="hp-label">Consultancy</p>
+          <h2 id="hp-consultancy-title">Specialist planning, controls and digital delivery services</h2>
+          <p className="hp-lead">
+            Commission a single programme review or combine planning, reporting and 4D in one package.
+            We’ll agree the scope, handover formats and delivery dates with you before work begins.
+          </p>
+          <div className="hp-actions">
+            <a className="hp-button" href="mailto:lsota@prosota.com?subject=Prosota%20consultancy%20enquiry">
+              Discuss a project <Arrow direction="up-right" />
+            </a>
+            <a className="hp-link" href="#portfolio">View examples <Arrow direction="down" /></a>
+          </div>
+        </div>
+        <div className="hp-expertise">
+          <p className="hp-label">What you receive</p>
+          {consultancy.map(([title, copy]) => (
+            <div key={title}>
+              <h3>{title}</h3>
+              <p>{copy}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
 
 export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; onRequestAccess: () => void }) {
   return (
@@ -348,6 +386,8 @@ export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; 
       <main id="hp-main" tabIndex={-1}>
         <SectorHero />
         <Services />
+        <Consultancy />
+        <DeliverablePortfolio />
         <section id="software" className="hp-tint">
           <div className="hp-wrap hp-block hp-split hp-product">
             <div>
@@ -369,27 +409,6 @@ export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; 
             <div id="workflow"><ProgrammePreview /></div>
           </div>
           <div className="hp-wrap"><PlannerReleases onSignIn={onSignIn} /></div>
-        </section>
-        <section id="consultancy" className="hp-wrap hp-block hp-split">
-          <div>
-            <p className="hp-label">Consultancy</p>
-            <h2>Project planning and controls</h2>
-            <p className="hp-lead">
-              From a tender programme to a recovery plan, we work alongside your team to test the sequence
-              and explain what is driving time and cost.
-            </p>
-            <a className="hp-link" href="mailto:lsota@prosota.com?subject=Prosota%20consultancy%20enquiry">
-              Discuss a project <Arrow direction="up-right" />
-            </a>
-          </div>
-          <div className="hp-expertise">
-            {consultancy.map(([title, copy], i) => (
-              <details key={title} open={i === 0}>
-                <summary>{title}</summary>
-                <p>{copy}</p>
-              </details>
-            ))}
-          </div>
         </section>
         <section id="training" className="hp-training">
           <div className="hp-wrap hp-split">
@@ -417,13 +436,12 @@ export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; 
           </div>
           <div>
             <p className="hp-lead">
-              We’re a UK technology company specialising in project planning, project controls,
-              Building Information Modelling (BIM) and construction simulation.
+              Prosota is a UK delivery partner specialising in project planning, controls and digital delivery
+              across buildings, infrastructure, energy and engineering.
             </p>
             <p className="hp-description">
-              Founded by planner and 4D specialist Louis Sota, Prosota develops software and works with teams across
-              the buildings, infrastructure, energy and engineering sectors. Our aim is to make practical planning skills and
-              simulation tools more accessible to the people delivering those projects.
+              Planner and 4D specialist Louis Sota founded Prosota. We develop Prosota Planner and use it in our
+              consultancy work. We also train teams to update their programmes, reports and 4D models as projects change.
             </p>
           </div>
         </section>
@@ -432,7 +450,7 @@ export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; 
             <div>
               <p className="hp-label">Get in touch</p>
               <h2>Talk to us about your project.</h2>
-              <p>Ask about Planner, discuss a project or tell us what your team wants to learn.</p>
+              <p>Send us a project brief, ask about Planner or tell us what your team wants to learn.</p>
             </div>
             <a className="hp-link" href="mailto:lsota@prosota.com">lsota@prosota.com <Arrow direction="up-right" /></a>
           </div>
@@ -442,6 +460,7 @@ export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; 
         <div className="hp-wrap">
           <Brand />
           <span>© {new Date().getFullYear()} Prosota Ltd</span>
+          <a href="#portfolio">Portfolio</a>
           <a href="#releases">Planner releases</a>
           <a href="https://www.linkedin.com/company/prosota-ltd/">LinkedIn <Arrow direction="up-right" /></a>
           <a href="#hp-main">Back to top <Arrow direction="up" /></a>

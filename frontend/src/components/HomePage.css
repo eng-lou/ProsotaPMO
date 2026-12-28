@@ -137,6 +137,14 @@
 }
 .homepage .hp-sector-list button:is(:hover,[aria-pressed=true]) { color: white }
 .homepage .hp-sector-list button[aria-pressed=true]::after { transform: scaleX(1) }
+.homepage .hp-sector-example {
+  max-width: 30em;
+  margin: 0 24px 0 auto;
+  color: #f4f7ff;
+  text-align: right;
+  font-size: 15px;
+  text-wrap: balance;
+}
 .homepage .hp-controls { display: flex; gap: 12px }
 .homepage .hp-controls button {
   width: 46px;
@@ -176,30 +184,84 @@
 }
 .homepage .hp-label::before, .homepage .hp-releases > .hp-small::before { content: ""; width: 33px; height: 2px; background: currentColor }
 .homepage .hp-lead { font-size: clamp(19px,1.45vw,24px); margin-top: 24px; line-height: 1.5; text-wrap: pretty }
-.homepage .hp-description, .homepage .hp-expertise p { color: var(--hp-muted); font-size: 17px; margin-top: 18px; line-height: 1.65 }
+.homepage .hp-description, .homepage .hp-expertise div p { color: var(--hp-muted); font-size: 17px; margin-top: 18px; line-height: 1.65 }
 .homepage .hp-note { color: var(--hp-muted); margin-top: 16px; font-size: 14px }
 .homepage .hp-product { grid-template-columns: .85fr 1.45fr; gap: 5% }
 .homepage .hp-product .hp-actions { gap: 20px }
 .homepage #workflow { min-width: 0 }
 .homepage .hp-lead + .hp-link, .homepage .hp-description + .hp-button { margin-top: 30px }
-.homepage .hp-expertise details { border-top: 1px solid var(--hp-line) }
-.homepage .hp-expertise details:last-child { border-bottom: 1px solid var(--hp-line) }
-.homepage .hp-expertise summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  list-style: none;
-  padding-block: 23px;
-  cursor: pointer;
-  font: 600 clamp(19px,1.55vw,26px)/1.3 Archivo, Arial, sans-serif;
-  letter-spacing: -.02em;
+/* Consultancy and illustrative deliverables */
+.homepage .hp-consultancy { align-items: start; gap: 6% }
+.homepage .hp-consultancy h2 { font-size: clamp(34px, 3.1vw, 51px) }
+.homepage .hp-expertise > div { padding-block: 20px; border-top: 1px solid var(--hp-line) }
+.homepage .hp-expertise > div:last-child { padding-bottom: 0 }
+.homepage .hp-expertise h3, .homepage .hp-example h3 {
+  font-size: clamp(21px, 1.6vw, 26px);
+  line-height: 1.2;
+  letter-spacing: -.03em;
+  text-wrap: balance;
 }
-.homepage .hp-expertise summary::-webkit-details-marker { display: none }
-.homepage .hp-expertise summary::after { content: "+"; font: 400 27px/1 Arial, sans-serif; color: var(--hp-blue) }
-.homepage .hp-expertise details[open] summary::after { content: "−" }
-.homepage .hp-expertise summary:hover { color: var(--hp-blue) }
-.homepage .hp-expertise p { margin: -6px 34px 26px 0 }
+.homepage .hp-expertise div p { margin-top: 8px; line-height: 1.55 }
+.homepage .hp-examples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(18px, 2.2vw, 36px);
+  margin-top: 38px;
+}
+.homepage .hp-example {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  align-items: start;
+  border-top: 1px solid var(--hp-line);
+}
+.homepage .hp-demo-tag, .homepage .hp-sample-label {
+  font: 500 12px/1.4 'IBM Plex Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: .065em;
+}
+.homepage .hp-demo-tag { margin: 22px 0 10px; color: var(--hp-blue) }
+.homepage .hp-sample {
+  background: #0c1a2e;
+  border-radius: 7px;
+  color: #e6edf7;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(17px, 1.7vw, 26px);
+  margin: 20px 0 16px;
+  width: 100%;
+}
+.homepage .hp-sample-label { color: #aeccf2; font-size: 11px }
+.homepage .hp-sample-body {
+  height: 156px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.homepage .hp-sample-body p { font-size: 14px }
+.homepage .hp-review div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #314763; padding-bottom: 7px }
+.homepage .hp-review-ok { color: #74e1cb }
+.homepage .hp-review-alert { color: #ffc880 }
+.homepage .hp-report strong { font: 600 40px/1 Archivo, Arial, sans-serif; margin-right: 4px }
+.homepage .hp-meter { border-radius: 2px; overflow: hidden; background: #394d69 }
+.homepage .hp-meter span { display: block; height: 8px; background: #74bbff }
+.homepage .hp-study svg { width: 100%; max-height: 132px }
+.homepage .hp-sample .hp-toggle button { flex: 1; min-height: 40px; padding-inline: 5px; font-size: 14px; font-weight: 500 }
+.homepage .hp-sample button:focus-visible { outline: 2px solid white; outline-offset: 1px }
+.homepage .hp-sample-copy { color: var(--hp-muted); font-size: 16px }
+@supports not (grid-template-rows: subgrid) {
+  .homepage .hp-example { grid-template-rows: auto 3.6em auto 1fr }
+}
+@media (min-width: 741px) and (max-width: 970px) {
+  .homepage .hp-example h3 { font-size: 19px }
+  .homepage .hp-sample-body { font-size: 14px }
+  .homepage .hp-sample-body p { font-size: 13px }
+  .homepage .hp-sample-label { font-size: 10px; min-height: 2.8em }
+  .homepage .hp-sample .hp-toggle button { font-size: 13px }
+  .homepage .hp-sample { padding: 13px }
+}
 .homepage .hp-training { background: #0d203b; color: white }
 .homepage .hp-training .hp-split { grid-template-columns: 1.1fr 1fr }
 .homepage .hp-training img { width: 100%; height: auto; border-radius: 6px }
@@ -500,6 +562,8 @@
   .homepage .hp-nav-actions { gap: 16px }
   .homepage .hp-nav-actions .hp-button { gap: 9px; padding: 10px 13px }
   .homepage .hp-hero-copy p { max-width: 470px }
+  .homepage .hp-sector-example { font-size: 14px; max-width: 20em; margin-inline: auto 14px }
+  .homepage .hp-sector-list { gap: 18px }
   .homepage .hp-split { gap: 5% }
   .homepage .hp-product { grid-template-columns: 1fr; gap: 38px }
   .homepage .hp-product > div:first-child { max-width: 700px }
@@ -531,7 +595,7 @@
   .homepage h1 { font-size: 6.6vw }
   .homepage .hp-hero-copy p { max-width: 53vw }
   .homepage .hp-button { font-size: 15px; padding: 12px 17px; gap: 16px; min-height: 48px }
-  .homepage .hp-sector-list { gap: 25px }
+  .homepage .hp-sector-list { gap: 17px }
   .homepage .hp-sector-list button { font-size: 15px }
   .homepage .hp-services a { padding-inline: 24px }
   .homepage .hp-services h2 { font-size: 24px; gap: 8px }
@@ -554,9 +618,15 @@
   .homepage .hp-actions { gap: 12px; margin-top: 24px }
   .homepage .hp-scene { inset: auto 0 0; height: 65%; object-position: 87% 50% }
   .homepage .hp-hero::after {
-    background: linear-gradient(180deg,#081c37 35%,#081c37b0 46%,transparent 65%,#02102324 76%,#031126f7 100%);
+    background: linear-gradient(180deg,#081c37 35%,#081c37b0 46%,transparent 65%,#03112677 76%,#031126 100%);
   }
-  .homepage .hp-sectors { padding-bottom: 18px }
+  .homepage .hp-sectors { flex-direction: column; align-items: stretch; padding-bottom: 18px }
+  .homepage .hp-sector-example { order: -1; margin: 0; min-height: 3em; max-width: none; text-align: left; text-wrap: pretty }
+  .homepage .hp-examples { grid-template-columns: 1fr; row-gap: 26px; margin-top: 24px }
+  .homepage .hp-example { display: block; grid-row: auto }
+  .homepage .hp-sample { padding: 20px }
+  .homepage .hp-sample-body { height: 148px }
+  .homepage .hp-consultancy .hp-actions { gap: 18px }
   .homepage .hp-sector-list { gap: 0; width: 100%; justify-content: space-between }
   .homepage .hp-sector-list button { font-size: clamp(12px,3.2vw,16px); padding: 8px 0 }
   .homepage .hp-controls { display: none }
@@ -569,7 +639,7 @@
   .homepage .hp-block { padding-block: 54px }
   .homepage .hp-split, .homepage .hp-training .hp-split { grid-template-columns: 1fr; gap: 32px }
   .homepage .hp-label { font-size: 12px; margin-bottom: 16px }
-  .homepage .hp-description, .homepage .hp-expertise p { font-size: 16px }
+  .homepage .hp-description, .homepage .hp-expertise div p { font-size: 16px }
   .homepage .hp-lead { margin-top: 16px; font-size: 18px }
   .homepage .hp-training img { width: 100%; height: auto; margin-top: 46px; border-radius: 5px }
   .homepage .hp-training .hp-block { padding-top: 0 }
@@ -597,7 +667,7 @@
   .homepage .hp-hero-copy .hp-arrow { width: 17px }
   .homepage .hp-scene { height: 56%; object-position: 89% bottom }
   .homepage .hp-hero::after {
-    background: linear-gradient(180deg,#081c37 44%, #081c37cf 50%,transparent 64%,#02102312 76%, #031126 100%);
+    background: linear-gradient(180deg,#081c37 44%, #081c37cf 50%,transparent 67%,#031126aa 81%, #031126 100%);
   }
   .homepage .hp-release-card .hp-button { gap: 9px; padding: 11px 13px }
 }
