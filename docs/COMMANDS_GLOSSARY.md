@@ -249,3 +249,17 @@ Confirm **Sign out** is visible and read the current project title before openin
 - **Camera Presets → Load saved camera motion → Follow construction time.** Choose the multi-shot sequence. Check the order, duration and first frame before using **Export Video**. Deselect objects to clear handles. **Show All** also restores deliberately hidden items.
 - **Render / Capture Settings → 4K UHD.** For a full-frame view clear **Project Title** and **Narrative**, disable **Gantt Chart (top)** and **Activity Table (left)**, and use **Left (main)** for a short caption. Enable **Render every frame** and leave **Draft quality** off.
 - **Reporting & Controls → Add Widget → 4D Video.** Select the newest recording. Check its decoded dimensions and duration, then review ground contact, discharge and departure. Return to the 4D workspace without saving a temporary dashboard layout.
+
+### Synchronise excavator actions with a truck stop (2026-12-22)
+
+- **Asset animation → Play animation.** Turn off continuous playback before timing individual scoops. Check for a stationary bucket before arrival and after departure.
+- **Paths → Journey timing.** Fit the truck journey to the activity and identify its stop interval. Keep the truck loading actions inside that interval. Time bucket and truck load attachments against each tip.
+- **Camera Presets → Edit → Actor animation → Play with preview time → Replace.** Apply the timing to each saved shot at the same preview speed. Review the saved video as well as the render to check that a camera change does not restart the loop.
+
+### Check the public homepage (2026-12-28)
+
+- **Buildings / Infrastructure / Energy / Engineering.** Switch sectors and check that the image and example change while the main introduction stays in place. Test the mobile menu and the direct **Consultancy** and **Prosota Planner** links.
+- **Consultancy → View examples.** Confirm three demonstration labels. Compare **Submitted / Corrected** for the lift date, **April / May** for the cumulative pile count and **West first / East first** for the leading wing. Tab to a button and press Enter to verify keyboard operation.
+- **Prosota Planner → Web and Windows.** Check the release channel before testing the web action and Windows link. The homepage assertions in `frontend/tests/retirement.smoke.mjs` cover the introduction, section order and portfolio interactions.
+
+- **GitHub → commit checks → Vercel → Details.** Check the branch and the commit first. The deployment status and the preview comments check are separate. Open the build log to find the first failing step. A passing comments check does not confirm a successful build.
