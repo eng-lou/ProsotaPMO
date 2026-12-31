@@ -9380,3 +9380,7 @@ Checked the existing public page in the cloud browser. The updated components pa
 ### 28 December 2026 - Private interactive homepage review
 
 Published an owner-only static preview from the website/consultancy-deliverables homepage with its original company images and fonts. In cloud Chrome, checked the sector selector, corrected lift date, monthly pile variance, leading wing and Planner delay example. The preview explains where to sign in, request access or download Planner on the live site. It does not handle credentials or deliver an installer. The private preview is independent of Vercel. Production and the Planner preview branch remain unchanged. Leave the Vercel investigation paused until requested.
+
+### 31 December 2026 - TBM capability check
+
+Reviewed the existing workflow in `docs/WORK_SEQUENCES.md` on main. An activity can drive both machine position and visual excavation along the alignment. The sequence holds the machine between drives. The setup alone does not generate a lining or turn the cutterhead. A proposed example remains exploratory. No Planner project, homepage or deployment changes. The earlier website build investigation stays paused.

@@ -268,3 +268,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 
 - In the private review page, use **View examples** for the three portfolio demonstrations. Use **Prosota Planner → +2 weeks** for the separate delay example.
 - **Back to preview** closes the explanation shown for Planner account and installer actions. **Open prosota.com** goes to the live website in a separate tab. Keep account and installation checks separate from a visual review.
+
+### Verify a TBM drive setup (2026-12-31)
+
+- **3D Site tools → TBM & piling sequence → Set up TBM drive.** Use a complete imported machine and an open alignment. Check that the cutting-face offset is correct and replace the 10 m placeholders with adjoining chainage ranges. Link separate bore volumes where needed. **Save sequence** commits the draft. Scrub across a gap between drive activities to check that the machine holds. See [work sequences](WORK_SEQUENCES.md).
