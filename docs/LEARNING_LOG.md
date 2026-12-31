@@ -9392,3 +9392,7 @@ Deployed an owner-only concept for a fictional twin-bore scheme. Cloud Chrome ve
 ### 31 December 2026 - Public sources for twin drives
 
 Feasibility review only. Published notices support separate drive checkpoints, six segments per ring and a logistics tunnel. For a site-specific study, replace the fictional underground train with multi-service vehicles and show outbound spoil separately. Keep interpolated chainages, shift timings and hypothetical delays clearly identified. Use original geometry and check licences before reusing any mapping. Next step if commissioned is a dated source register for each bore. No model, preview or deployment changed.
+
+### 31 December 2026 - Twin drive handover
+
+The independent Euston Tunnel study is paused until the next desktop session. The fictional preview remains separate. No native model was started. On resumption, check the existing Edge tab and 3D tools, then use a separate editable Planner project for the two drives, ring installation and logistics. Use public sources only and identify assumptions.

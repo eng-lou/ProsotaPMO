@@ -280,3 +280,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Check twin drive assumptions (2026-12-31)
 
 - Use `git grep -n -E 'Rail transfer|Ring 1812 reaches|fictional' -- dist/planner.js dist/index.html` in the standalone concept to identify example logistics and timings. Compare the published logistics description and dated progress notices before adapting a scene. Record each observation, forecast and assumption separately.
+
+### Resume the twin drive study (2026-12-31)
+
+- In GitHub, compare the last two commits on `docs/prosota-session-logs` and read both log entries. The public source review changed documentation only. Check for a saved native project before creating one.
