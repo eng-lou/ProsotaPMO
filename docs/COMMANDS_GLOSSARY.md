@@ -276,3 +276,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Explore the twin drive concept (2026-12-31)
 
 - In the standalone concept, select **Site logistics** for the lift, **Twin drives** for chainage and **Segment installation** for the ring. Toggle **Delay delivery by 1 hour** to compare the shifted Gantt bars with the grey baseline. Use **Next activity** from the hold to inspect the new start, then **Play** to follow segment counts. The camera illustrations remain static.
+
+### Check twin drive assumptions (2026-12-31)
+
+- Use `git grep -n -E 'Rail transfer|Ring 1812 reaches|fictional' -- dist/planner.js dist/index.html` in the standalone concept to identify example logistics and timings. Compare the published logistics description and dated progress notices before adapting a scene. Record each observation, forecast and assumption separately.

@@ -9388,3 +9388,7 @@ Reviewed the existing workflow in `docs/WORK_SEQUENCES.md` on main. An activity 
 ### 31 December 2026 - Twin drive concept review
 
 Deployed an owner-only concept for a fictional twin-bore scheme. Cloud Chrome verified the three camera views and the delayed delivery. A one-hour slip used 30 minutes of float and held the first drive for 30 minutes while the second advanced. Playback updates schedule, chainage and segment count over generated stills. Planner itself, existing models and the company website were untouched. For a native trial, check both machine assets, the lining geometry and the separate drive activities before animating delivery and assembly.
+
+### 31 December 2026 - Public sources for twin drives
+
+Feasibility review only. Published notices support separate drive checkpoints, six segments per ring and a logistics tunnel. For a site-specific study, replace the fictional underground train with multi-service vehicles and show outbound spoil separately. Keep interpolated chainages, shift timings and hypothetical delays clearly identified. Use original geometry and check licences before reusing any mapping. Next step if commissioned is a dated source register for each bore. No model, preview or deployment changed.
