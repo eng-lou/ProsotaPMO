@@ -9384,3 +9384,7 @@ Published an owner-only static preview from the website/consultancy-deliverables
 ### 31 December 2026 - TBM capability check
 
 Reviewed the existing workflow in `docs/WORK_SEQUENCES.md` on main. An activity can drive both machine position and visual excavation along the alignment. The sequence holds the machine between drives. The setup alone does not generate a lining or turn the cutterhead. A proposed example remains exploratory. No Planner project, homepage or deployment changes. The earlier website build investigation stays paused.
+
+### 31 December 2026 - Twin drive concept review
+
+Deployed an owner-only concept for a fictional twin-bore scheme. Cloud Chrome verified the three camera views and the delayed delivery. A one-hour slip used 30 minutes of float and held the first drive for 30 minutes while the second advanced. Playback updates schedule, chainage and segment count over generated stills. Planner itself, existing models and the company website were untouched. For a native trial, check both machine assets, the lining geometry and the separate drive activities before animating delivery and assembly.

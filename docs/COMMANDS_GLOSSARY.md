@@ -272,3 +272,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Verify a TBM drive setup (2026-12-31)
 
 - **3D Site tools → TBM & piling sequence → Set up TBM drive.** Use a complete imported machine and an open alignment. Check that the cutting-face offset is correct and replace the 10 m placeholders with adjoining chainage ranges. Link separate bore volumes where needed. **Save sequence** commits the draft. Scrub across a gap between drive activities to check that the machine holds. See [work sequences](WORK_SEQUENCES.md).
+
+### Explore the twin drive concept (2026-12-31)
+
+- In the standalone concept, select **Site logistics** for the lift, **Twin drives** for chainage and **Segment installation** for the ring. Toggle **Delay delivery by 1 hour** to compare the shifted Gantt bars with the grey baseline. Use **Next activity** from the hold to inspect the new start, then **Play** to follow segment counts. The camera illustrations remain static.
