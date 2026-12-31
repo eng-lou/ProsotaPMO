@@ -284,3 +284,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Resume the twin drive study (2026-12-31)
 
 - In GitHub, compare the last two commits on `docs/prosota-session-logs` and read both log entries. The public source review changed documentation only. Check for a saved native project before creating one.
+
+### Check drive playback independently (2026-12-31)
+
+- From the frontend run `node --test tests/workSequence.test.mjs tests/simulator.test.mjs` for movement, holds and handling. From the backend run `python -m unittest discover -s tests -p 'operation_engine_cases.py'` and repeat with `test_work_sequence.py`. Separately compare `sampleWork` on one start-to-finish window and on the advance intervals from `calculate`. Check both edges of a hold.

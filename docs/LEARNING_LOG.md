@@ -9396,3 +9396,7 @@ Feasibility review only. Published notices support separate drive checkpoints, s
 ### 31 December 2026 - Twin drive handover
 
 The independent Euston Tunnel study is paused until the next desktop session. The fictional preview remains separate. No native model was started. On resumption, check the existing Edge tab and 3D tools, then use a separate editable Planner project for the two drives, ring installation and logistics. Use public sources only and identify assumptions.
+
+### 31 December 2026 - Work sequence timing check
+
+Reviewed main at `21fcf49` in isolation. All 136 selected frontend checks and 16 backend checks passed. A four-metre synthetic drive at one metre per hour held from 09:00 to 10:00. A single 08:00-13:00 window interpolated to 1.6 m at restart, while separate productive intervals gave 1.0 m. Use separate advance windows until event timing drives the sampler. Check the machine and excavation face together after a reverse seek in the live editor. No live project, code or release changes.
