@@ -314,3 +314,4 @@ Confirm **Sign out** is visible and read the current project title before openin
 
 - In the standalone tool use **Open** for a setup or register, **Save setup** for parameters, **Export IFC** for the assembled geometry and **Export this segment** for one selected slot. Explode is preview-only. Preserve the project key and slot IDs for revisions.
 - In the supplied source directory run `npm ci`, `npm test`, `npm run verify` and `npm run build`. Run `node cli.mjs examples/one-ring.json out` for a test export. Check the IFC against the matching register. The optional local patch adds a **Send to Planner** action in the embedded dialog only.
+- **Model notes → IDs and quantities** explains the stable slot key, volume exclusions and density assumption. **Open** reads setup or register JSON. Use **Import IFC** in Planner for the geometry. An activity code in a property set is a reference until the activity link is verified.
