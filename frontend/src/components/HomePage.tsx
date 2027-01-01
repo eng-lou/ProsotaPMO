@@ -178,150 +178,68 @@ function Services() {
   )
 }
 
-const activities = [
-  { name: 'Site preparation', start: 0, width: 18 },
-  { name: 'Foundations', start: 16, width: 25 },
-  { name: 'Structure', start: 39, width: 29 },
-  { name: 'Envelope', start: 65, width: 23 },
-]
+function FortTowerSequence() {
+  const player = useRef<HTMLVideoElement>(null)
 
-function ProgrammePreview() {
-  const [revised, setRevised] = useState(false)
-  const [phase, setPhase] = useState(3)
+  useEffect(() => {
+    const video = player.current
+    if (!video || !('IntersectionObserver' in window)) return
+
+    // Start the silent demo only once it is in view. Keep native play,
+    // seek and fullscreen available if autoplay is unavailable or unwanted.
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    if (motion.matches || connection?.saveData) return
+
+    let inView = false
+    let resume = true
+    const update = () => {
+      if (inView && !document.hidden && !motion.matches) {
+        if (resume) {
+          resume = false
+          video.play().catch(() => { /* The visitor can still press Play. */ })
+        }
+      } else if (!video.paused && !document.fullscreenElement && !document.pictureInPictureElement) {
+        // Only resume a video that we paused, never override the viewer.
+        resume = true
+        video.pause()
+      }
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio >= 0.4) inView = true
+      else if (!entry.isIntersecting) inView = false
+      else return
+      update()
+    }, { threshold: [0, 0.4] })
+    observer.observe(video)
+    document.addEventListener('visibilitychange', update)
+    motion.addEventListener('change', update)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', update)
+      motion.removeEventListener('change', update)
+    }
+  }, [])
+
   return (
-    <div className="hp-preview">
-      <div className="hp-preview-top">
-        <span>
-          <i /> 4D CONSTRUCTION EXPLORER
-        </span>
-        <span>ILLUSTRATIVE PROJECT / 01</span>
-      </div>
-      <div className="hp-preview-title">
-        <div>
-          <span className="hp-small">RIVERSIDE / STRUCTURAL WORKS</span>
-          <h3>Explore the construction sequence</h3>
-        </div>
-        <div className="hp-toggle" aria-label="Example programme scenario">
-          <button aria-pressed={!revised} onClick={() => setRevised(false)}>
-            Baseline
-          </button>
-          <button aria-pressed={revised} onClick={() => setRevised(true)}>
-            +2 weeks
-          </button>
-        </div>
-      </div>
-      <div className="hp-preview-grid">
-        <div className="hp-programme">
-          <div className="hp-chart-heading">
-            <span>ACTIVITY</span>
-            <div>
-              <span>W01</span>
-              <span>W08</span>
-              <span>W16</span>
-              <span>W24</span>
-            </div>
-          </div>
-          {activities.map((activity, i) => (
-            <div className="hp-activity" key={activity.name}>
-              <span>{activity.name}</span>
-              <div className="hp-track">
-                <span className="hp-baseline" style={{ left: `${activity.start}%`, width: `${activity.width}%` }} />
-                <span
-                  className={`hp-task hp-task-${i}`}
-                  style={{
-                    left: `${activity.start + (revised && i > 1 ? (100 / 24) * 2 : 0)}%`,
-                    width: `${activity.width + (revised && i === 1 ? (100 / 24) * 2 : 0)}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-          <div className="hp-chart-key">
-            <span>
-              <i /> Current sequence
-            </span>
-            <span>
-              <i /> Baseline
-            </span>
-          </div>
-          <div className="hp-example-note" aria-live="polite">
-            <span aria-hidden="true">↳</span>
-            <p>
-              {revised
-                ? 'The structure and envelope now start two weeks later. The grey bars show the original dates.'
-                : 'Start with the baseline. Select “+2 weeks” to explore a longer foundation phase.'}
-            </p>
-          </div>
-        </div>
-        <div className="hp-model">
-          <div className="hp-model-label">
-            <span>4D / SEQUENCE STUDY</span>
-            <span>ISOMETRIC</span>
-          </div>
-          <svg
-            viewBox="0 0 380 240"
-            role="img"
-            aria-label="Illustrative structural model with highlighted construction phase"
-          >
-            <defs>
-              <pattern id="hp-grid" width="32" height="18" patternUnits="userSpaceOnUse">
-                <path d="M0 9L16 0L32 9L16 18Z" fill="none" stroke="#1C3049" strokeWidth=".6" />
-              </pattern>
-            </defs>
-            <rect width="380" height="240" fill="url(#hp-grid)" />
-            <g transform="translate(72 30)">
-              <path d="M0 146L130 211L254 145L124 81Z" fill="#101F36" stroke="#345c91" />
-              {[108, 72, 36].map((y, i) => (
-                <g key={y} opacity={i >= phase ? 0.08 : revised && i === 2 ? 0.25 : 1}>
-                  <path
-                    d={`M22 ${y}L128 ${y + 53}L231 ${y}L125 ${y - 53}Z`}
-                    fill={i === 2 ? '#2E7DF7' : '#1e477d'}
-                    fillOpacity={i === 2 ? '.8' : '.85'}
-                    stroke="#7ab9ff"
-                    strokeWidth="1.2"
-                  />
-                  {[0, 1, 2, 3].map(j => (
-                    <g key={j}>
-                      <path
-                        d={`M${22 + j * 35.3} ${y + j * 17.7}v34M${128 + j * 34.3} ${y + 53 - j * 17.7}v34`}
-                        stroke="#b2d2fa"
-                        strokeWidth="3"
-                      />
-                    </g>
-                  ))}
-                </g>
-              ))}
-            </g>
-          </svg>
-          <div className="hp-model-foot">
-            <span>
-              <i /> {revised ? 'Review revised timing' : 'Structure / planned sequence'}
-            </span>
-            <span>0{phase + 1} / 04</span>
-          </div>
-          <label className="hp-scrubber">
-            <span>
-              EXPLORE THE BUILD <b>{['Foundations', 'Level 01', 'Level 02', 'Structure'][phase]}</b>
-            </span>
-            <input
-              aria-label="Construction phase"
-              type="range"
-              min="0"
-              max="3"
-              step="1"
-              value={phase}
-              onChange={event => setPhase(Number(event.target.value))}
-            />
-          </label>
-        </div>
-      </div>
-      <div className="hp-preview-bottom">
-        <span>
-          Model <b>+</b> Programme <b>→</b> 4D <b>+</b> Project controls
-        </span>
-        <span>Example only · no live project data</span>
-      </div>
-    </div>
+    <figure id="workflow">
+      <video
+        ref={player}
+        aria-label="Fort Tower, Level 11. Five-day construction sequence in Prosota Planner"
+        aria-describedby="hp-sequence-summary"
+        width="1920" height="1080"
+        poster="/company/fort-tower-level-11.webp"
+        src="/company/fort-tower-level-11.mp4"
+        muted playsInline loop controls preload="none"
+      >
+        <a href="/company/fort-tower-level-11.mp4">Watch the Fort Tower construction sequence</a>
+      </video>
+      <figcaption id="hp-sequence-summary" className="sr-only">
+        This silent 35-second demonstration follows a crane delivery and core climb, core and column
+        pours, slab formwork and reinforcement, then the slab pour and perimeter screen lift.
+        The programme highlights the corresponding activities as each day progresses.
+      </figcaption>
+    </figure>
   )
 }
 
@@ -366,7 +284,7 @@ export function HomePage({ onSignIn, onRequestAccess }: { onSignIn: () => void; 
               </div>
               <p className="hp-note">New accounts require approval.</p>
             </div>
-            <div id="workflow"><ProgrammePreview /></div>
+            <FortTowerSequence />
           </div>
           <div className="hp-wrap"><PlannerReleases onSignIn={onSignIn} /></div>
         </section>
