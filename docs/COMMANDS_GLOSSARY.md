@@ -315,3 +315,9 @@ Confirm **Sign out** is visible and read the current project title before openin
 - In the standalone tool use **Open** for a setup or register, **Save setup** for parameters, **Export IFC** for the assembled geometry and **Export this segment** for one selected slot. Explode is preview-only. Preserve the project key and slot IDs for revisions.
 - In the supplied source directory run `npm ci`, `npm test`, `npm run verify` and `npm run build`. Run `node cli.mjs examples/one-ring.json out` for a test export. Check the IFC against the matching register. The optional local patch adds a **Send to Planner** action in the embedded dialog only.
 - **Model notes → IDs and quantities** explains the stable slot key, volume exclusions and density assumption. **Open** reads setup or register JSON. Use **Import IFC** in Planner for the geometry. An activity code in a property set is a reference until the activity link is verified.
+
+### Linked pilot checks (2027-01-01)
+
+- Run `ifc_planning_snapshot.extract(path)` on an IFC with an embedded planning snapshot. Match the activity code, GlobalId and label in the resolved links to the register and `IfcRelAssignsToProcess`. After a local restore, reopen the test database and repeat the comparison.
+- In **IFC Data**, expand the imported file, choose a segment and check **Object Information → Property Sets** and **Activity Link**. Use `Prosota_Quantities` if the quantity summary is blank.
+- For a local event test, build `SimulationConfig` with the restored activity IDs, derive calendar windows with `simulation.context` and run `operation_simulation.calculate`. Convert daily output to units per available working hour and compare elapsed finish days for the same start and horizon.

@@ -9432,3 +9432,9 @@ Built and packaged the offline generator, IFC4 examples, editable parameter sets
 All five example files passed independent IFC schema and geometry checks. The real 4D loader and worker in a local Chromium harness returned 18 selectable pieces for three rings and 12 for an edited tapered twin test. Property sets and IDs survived the loader. No live import, backend save, full app build or deployment. Next check a disposable project save, reopen, select and link a piece before scaling the run.
 
 The HTML authors the design, the IFC carries the selectable objects and the register preserves their calculated quantities. A single work package can cover many rings. Verify installed or accepted counts separately and reconcile actual costs at their recorded level. No project action was taken in the follow-up review.
+
+### 1 January 2027 - Linked twin bore pilot on main 21fcf49
+
+Separated two illustrative lining packages from two independent rate scenarios. The IFC4 planning snapshot carries four undated activities, one scenario calendar and 36 model links. Model volumes stay distinct from accepted quantities and costs. No prices or progress were assigned.
+
+IFC validation passed. Local Chromium resolved all piece IDs, properties and links. Local import with SQLite adapters retained both sets of 18 links after reopen and blocked a duplicate. The event simulator reproduced the reference, interruption and recovery cases with the restored calendars. No hosted write or deployment. Next verify an isolated project import, reopen and simulator replay in the target build.
