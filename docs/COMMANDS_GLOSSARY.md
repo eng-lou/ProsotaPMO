@@ -288,3 +288,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Check drive playback independently (2026-12-31)
 
 - From the frontend run `node --test tests/workSequence.test.mjs tests/simulator.test.mjs` for movement, holds and handling. From the backend run `python -m unittest discover -s tests -p 'operation_engine_cases.py'` and repeat with `test_work_sequence.py`. Separately compare `sampleWork` on one start-to-finish window and on the advance intervals from `calculate`. Check both edges of a hold.
+
+### Check quantities alongside time and cost (2027-01-01)
+
+- From the backend, run `python -m unittest discover -s tests -p 'operation_engine_cases.py'` to check production cycles, partial loads and queues. Inspect `grep -nE 'quantity|completed_quantity|rate_per_hour|element_id' app/schemas/simulation.py` for the simulation inputs. For a separate synthetic comparison, pass accepted progress into `compute_schedule_linked_evm`, sum BAC, AC, PV and EV for `rollup_evm_from_totals` and check remaining units at the chosen rate with `operation_simulation.calculate`. Compare individual finishes with the combined result.

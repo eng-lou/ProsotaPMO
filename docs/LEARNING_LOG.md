@@ -9400,3 +9400,9 @@ The independent Euston Tunnel study is paused until the next desktop session. Th
 ### 31 December 2026 - Work sequence timing check
 
 Reviewed main at `21fcf49` in isolation. All 136 selected frontend checks and 16 backend checks passed. A four-metre synthetic drive at one metre per hour held from 09:00 to 10:00. A single 08:00-13:00 window interpolated to 1.6 m at restart, while separate productive intervals gave 1.0 m. Use separate advance windows until event timing drives the sampler. Check the machine and excavation face together after a reverse seek in the live editor. No live project, code or release changes.
+
+### 1 January 2027 - Programme performance and quantity traceability
+
+Reviewed main at `21fcf49`. Review time, quantities and cost together. For each work package, trace the planned quantity by period and the installed and accepted quantities back to the object or location, measurement basis, date, activity and cost code. Keep actual cost independent of earned value. Geometry and animation alone cannot establish accepted output. The standard earthworks generator uses one item for each bulk excavation and backfill activity. The IFC bill refresh covers counts and consistent areas. Check measured cubic volumes separately.
+
+In an isolated two-package test, equal and opposite quantity variances cancelled in aggregate SPI and CPI while one package still governed the finish. The test supplied physical percentages and completed quantities separately. Next, verify a single item through measurement, acceptance, credit, cost and forecast, then repeat with an earthworks parcel. No live project or application changes.
