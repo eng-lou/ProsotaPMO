@@ -292,3 +292,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Check quantities alongside time and cost (2027-01-01)
 
 - From the backend, run `python -m unittest discover -s tests -p 'operation_engine_cases.py'` to check production cycles, partial loads and queues. Inspect `grep -nE 'quantity|completed_quantity|rate_per_hour|element_id' app/schemas/simulation.py` for the simulation inputs. For a separate synthetic comparison, pass accepted progress into `compute_schedule_linked_evm`, sum BAC, AC, PV and EV for `rollup_evm_from_totals` and check remaining units at the chosen rate with `operation_simulation.calculate`. Compare individual finishes with the combined result.
+
+### Trace a segment in the illustrative mockup (2027-01-01)
+
+- Select a drive, ring and segment. Switch between **Quantities**, **Schedule** and **Costs** at any level. **Inspect S04** opens the held item. Use **Test clearance** and compare programme quantities, value and finish, then **Restore hold**. These controls belong to the mockup only.
