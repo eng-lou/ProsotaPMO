@@ -9424,3 +9424,9 @@ Prepared a source register and a structured dataset for a future twin-bore Plann
 ### 1 January 2027 - Lining model availability
 
 No reusable lining source was identified in the available file inventory or the main 21fcf49 repository tree. The earlier twin-drive demonstration is illustrative. Live Planner storage was not checked. Start with one full ring from an existing editable model if available, otherwise use a clearly identified demonstration ring. Verify individual identity, quantity units and link persistence before repeating geometry. No model authored or imported.
+
+### 1 January 2027 - Parametric tunnel lining generator 0.1.0
+
+Built and packaged the offline generator, IFC4 examples, editable parameter sets, quantity registers and a local integration patch for main 21fcf49. Each piece is a proxy with a stable project, bore, ring and slot identity. Rings and bores are groups. Only design quantities are calculated. Straight local axes, sample dimensions and simplified joints limit engineering use.
+
+All five example files passed independent IFC schema and geometry checks. The real 4D loader and worker in a local Chromium harness returned 18 selectable pieces for three rings and 12 for an edited tapered twin test. Property sets and IDs survived the loader. No live import, backend save, full app build or deployment. Next check a disposable project save, reopen, select and link a piece before scaling the run.
