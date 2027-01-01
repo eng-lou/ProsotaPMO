@@ -327,3 +327,9 @@ Confirm **Sign out** is visible and read the current project title before openin
 - From frontend, run `npm ci`, `npm test`, `npm run test:browser` and `npm run build -- --manifest`. Set `CHROME_PATH` to the available Chromium executable. The workspace suite covers account changes, restricted tab storage and recovery of a failed view.
 - From backend, use an empty disposable PostgreSQL database for `TEST_DATABASE_URL`. Tests clear tables. Run `python -m pytest -q` with matching PostgreSQL utilities on PATH or in `TEST_PG_BIN`. For parallel groups give each its own database. From the repository root run `node --test desktop/tests/*.test.cjs`.
 - Check a candidate with `git bundle verify` and `git apply --check` against its specified base. Fetch the bundle into a separate checkout and compare its tree with the tested tree from `git write-tree` before release.
+
+### Verify a Planner production push (2027-01-01)
+
+- Compare the tested tree with `git rev-parse "origin/main^{tree}"` after fetching main. For a CI-only follow-up, use `git diff --exit-code af94100 176a00f -- frontend backend` to verify the application stayed identical.
+- Check Vercel status and the GitHub Actions push run on the same commit separately. Confirm the live homepage renders, check the script it references for a change specific to the release and verify that an unauthenticated GET to `/api/v1/projects/` returns 401 JSON. The root health path is routed to the web page.
+- For a legacy backup failure, inspect the PostgreSQL service log at the failure time. Compare `pg_dump --version` and `pg_restore --version` to the server. Point TEST_PG_BIN at matching tools and run `python -m pytest -q tests/test_project_transfer.py` from backend against a disposable test database.
