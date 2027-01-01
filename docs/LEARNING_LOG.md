@@ -9416,3 +9416,7 @@ A separate interactive mockup linked two drives, 40 illustrative rings and 240 i
 Pause the illustrations. The previous mockup used invented segment times and cost splits. Do not use them as project evidence. Keep schedule dates at the level supported by the programme, quantities at the measured scope, and actuals at the cost code and period of the source. A model link alone does not establish a transaction or a timestamp.
 
 When resumed, check the existing Planner session and saved projects first. Begin with the editable model and test one real object-to-activity and quantity link in Planner before deciding what views or features are needed. No native project work or deployment during this pause.
+
+### 1 January 2027 - Public tunnel evidence and model inputs
+
+Prepared a source register and a structured dataset for a future twin-bore Planner project. Public production totals, forecast windows, preliminary rail levels and secondary progress readings are separate. Lining section, per-bore ring allocation, mass by type and cost periods need validation. On main 21fcf49 the draft bill can estimate missing quantities from duration. Keep estimates out of measured progress. Next inspect a segment GlobalId and its parent ring, then test a work-package link against the actual quantity source. No native project edits, import or release.

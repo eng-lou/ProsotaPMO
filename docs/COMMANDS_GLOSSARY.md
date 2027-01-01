@@ -300,3 +300,8 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Resume with model evidence (2027-01-01)
 
 - The earlier **Test clearance** control is illustrative only. After resumption, check a sample object's ID and properties in **IFC Data** and inspect the linked activity and available quantity and cost records. Record which links and units are verified. Leave unavailable dates and actuals unassigned.
+
+### Check evidence before a tunnel import (2027-01-01)
+
+- Record the source issue and the observation window separately. Compare each bore using the same distance origin and direction. Check the reported piece total against the ring composition and supplier revision before assigning IDs.
+- On main 21fcf49 compare ModelElementLink.element_ref with the IFC GlobalId. Review workWindows for increasing, continuous path distance and buildBoqDraft for the schedule_quantity fallback. Check CostElement.period_id against the schedule cut-off before joining records. These were source checks only.
