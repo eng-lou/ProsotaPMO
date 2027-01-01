@@ -321,3 +321,9 @@ Confirm **Sign out** is visible and read the current project title before openin
 - Run `ifc_planning_snapshot.extract(path)` on an IFC with an embedded planning snapshot. Match the activity code, GlobalId and label in the resolved links to the register and `IfcRelAssignsToProcess`. After a local restore, reopen the test database and repeat the comparison.
 - In **IFC Data**, expand the imported file, choose a segment and check **Object Information → Property Sets** and **Activity Link**. Use `Prosota_Quantities` if the quantity summary is blank.
 - For a local event test, build `SimulationConfig` with the restored activity IDs, derive calendar windows with `simulation.context` and run `operation_simulation.calculate`. Convert daily output to units per available working hour and compare elapsed finish days for the same start and horizon.
+
+### Planner pilot regression checks (2027-01-01)
+
+- From frontend, run `npm ci`, `npm test`, `npm run test:browser` and `npm run build -- --manifest`. Set `CHROME_PATH` to the available Chromium executable. The workspace suite covers account changes, restricted tab storage and recovery of a failed view.
+- From backend, use an empty disposable PostgreSQL database for `TEST_DATABASE_URL`. Tests clear tables. Run `python -m pytest -q` with matching PostgreSQL utilities on PATH or in `TEST_PG_BIN`. For parallel groups give each its own database. From the repository root run `node --test desktop/tests/*.test.cjs`.
+- Check a candidate with `git bundle verify` and `git apply --check` against its specified base. Fetch the bundle into a separate checkout and compare its tree with the tested tree from `git write-tree` before release.
