@@ -31,7 +31,9 @@ jobs:
         run: node --test desktop/tests/*.test.cjs
 
   test:
-    runs-on: ubuntu-latest
+    # The backup round trip needs PostgreSQL 16 tools. Newer pg_restore
+    # versions can issue SET transaction_timeout against the 16 service.
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
@@ -65,5 +67,6 @@ jobs:
       - name: Run tests
         working-directory: backend
         env:
+          TEST_PG_BIN: /usr/lib/postgresql/16/bin
           TEST_DATABASE_URL: postgresql+psycopg://postgres:password@localhost:5432/prosotapmo_test
         run: pytest -v
