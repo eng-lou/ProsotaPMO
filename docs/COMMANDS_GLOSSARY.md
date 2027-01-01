@@ -296,3 +296,7 @@ Confirm **Sign out** is visible and read the current project title before openin
 ### Trace a segment in the illustrative mockup (2027-01-01)
 
 - Select a drive, ring and segment. Switch between **Quantities**, **Schedule** and **Costs** at any level. **Inspect S04** opens the held item. Use **Test clearance** and compare programme quantities, value and finish, then **Restore hold**. These controls belong to the mockup only.
+
+### Resume with model evidence (2027-01-01)
+
+- The earlier **Test clearance** control is illustrative only. After resumption, check a sample object's ID and properties in **IFC Data** and inspect the linked activity and available quantity and cost records. Record which links and units are verified. Leave unavailable dates and actuals unassigned.

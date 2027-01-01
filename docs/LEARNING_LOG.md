@@ -9410,3 +9410,9 @@ In an isolated two-package test, equal and opposite quantity variances cancelled
 ### 1 January 2027 - Lining work package concept
 
 A separate interactive mockup linked two drives, 40 illustrative rings and 240 individually identified segments. It distinguishes installed quantities from inspections and credits earned value once for a complete accepted ring. An early inspection scenario changes earned value and the shared forecast while leaving incurred cost and installed volume unchanged. The reset restores the hold. Checked every segment ID, responsive layouts, both themes and the scenario in local Chromium. This is a design reference only. No native Planner feature, project or release changed.
+
+### 1 January 2027 - Pause before native modelling
+
+Pause the illustrations. The previous mockup used invented segment times and cost splits. Do not use them as project evidence. Keep schedule dates at the level supported by the programme, quantities at the measured scope, and actuals at the cost code and period of the source. A model link alone does not establish a transaction or a timestamp.
+
+When resumed, check the existing Planner session and saved projects first. Begin with the editable model and test one real object-to-activity and quantity link in Planner before deciding what views or features are needed. No native project work or deployment during this pause.
