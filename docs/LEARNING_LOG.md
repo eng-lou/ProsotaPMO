@@ -9420,3 +9420,7 @@ When resumed, check the existing Planner session and saved projects first. Begin
 ### 1 January 2027 - Public tunnel evidence and model inputs
 
 Prepared a source register and a structured dataset for a future twin-bore Planner project. Public production totals, forecast windows, preliminary rail levels and secondary progress readings are separate. Lining section, per-bore ring allocation, mass by type and cost periods need validation. On main 21fcf49 the draft bill can estimate missing quantities from duration. Keep estimates out of measured progress. Next inspect a segment GlobalId and its parent ring, then test a work-package link against the actual quantity source. No native project edits, import or release.
+
+### 1 January 2027 - Lining model availability
+
+No reusable lining source was identified in the available file inventory or the main 21fcf49 repository tree. The earlier twin-drive demonstration is illustrative. Live Planner storage was not checked. Start with one full ring from an existing editable model if available, otherwise use a clearly identified demonstration ring. Verify individual identity, quantity units and link persistence before repeating geometry. No model authored or imported.
