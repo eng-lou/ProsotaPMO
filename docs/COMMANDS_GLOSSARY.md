@@ -333,3 +333,9 @@ Confirm **Sign out** is visible and read the current project title before openin
 - Compare the tested tree with `git rev-parse "origin/main^{tree}"` after fetching main. For a CI-only follow-up, use `git diff --exit-code af94100 176a00f -- frontend backend` to verify the application stayed identical.
 - Check Vercel status and the GitHub Actions push run on the same commit separately. Confirm the live homepage renders, check the script it references for a change specific to the release and verify that an unauthenticated GET to `/api/v1/projects/` returns 401 JSON. The root health path is routed to the web page.
 - For a legacy backup failure, inspect the PostgreSQL service log at the failure time. Compare `pg_dump --version` and `pg_restore --version` to the server. Point TEST_PG_BIN at matching tools and run `python -m pytest -q tests/test_project_transfer.py` from backend against a disposable test database.
+
+### Verify the Fort Tower homepage film (2027-01-01)
+
+- Use `ffprobe -v error -show_streams -show_format` on the input and web copy. For the silent web export use FFmpeg with `-map 0:v:0 -map_metadata -1 -c:v libx264 -crf 22 -preset slow -pix_fmt yuv420p -g 48 -maxrate 1650k -bufsize 2800k -movflags +faststart`. The WebP poster uses the frame at 3.25 seconds.
+- Run `npm run build` from frontend. In **Software**, check the player starts in view, pauses offscreen, preserves manual pause and waits for Play with reduced motion. Check the whole timeline is visible on narrow screens.
+- Request `/company/fort-tower-level-11.mp4` from production with `Range: bytes=0-2047`. Expect 206, video/mp4 and the first 2,048 bytes of the tested file. Check the complete MP4 and WebP against the build as well.
