@@ -145,19 +145,31 @@ export function resetRecenterOffset(): void {
 
 export async function loadIfcModel(file: File, progress?: (phase: string) => void): Promise<IfcModelHandle> {
   const epoch = coordinateEpoch
+  // Check again after each asynchronous boundary. In particular a switch
+  // during a large arrayBuffer() must not start a synchronous WASM parse.
+  const checkProject = () => {
+    if (epoch !== coordinateEpoch) throw new DOMException('Model loading cancelled', 'AbortError')
+  }
   const prepared = await prepareIfcGeometry(file, progress)
-  if (epoch !== coordinateEpoch) throw new DOMException('Model loading cancelled', 'AbortError')
+  checkProject()
   progress?.('Opening model properties…')
   await new Promise<void>(resolve => setTimeout(resolve, 0))
+  checkProject()
   const api = await createApi()
   let modelID: number | undefined
   try {
     // Keep the input buffer out of the scene-building scope: a large IFC's
     // bytes can be reclaimed once OpenModel has parsed the records.
-    modelID = api.OpenModel(new Uint8Array(await file.arrayBuffer()))
+    checkProject()
+    {
+      const bytes = await file.arrayBuffer()
+      checkProject()
+      modelID = api.OpenModel(new Uint8Array(bytes))
+    }
     const build = sceneBuildQueue.then(async () => {
+      checkProject()
       progress?.('Building the view…')
-      const result = await buildIfcScene(api, modelID!, file.name, epoch === coordinateEpoch ? sharedRecenterOffset : null, prepared)
+      const result = await buildIfcScene(api, modelID!, file.name, sharedRecenterOffset, prepared)
       if (epoch === coordinateEpoch) sharedRecenterOffset = result.recenterOffset
       return result
     })

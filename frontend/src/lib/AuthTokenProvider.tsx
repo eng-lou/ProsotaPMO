@@ -90,10 +90,15 @@ function clearAuth0LocalStorageCache() {
 
 // Returns true if a redirect was actually started.
 function reauthenticate(loginWithRedirect: () => Promise<void>): boolean {
-  const last = Number(sessionStorage.getItem(REAUTH_FLAG) || 0)
-  if (Date.now() - last < REAUTH_COOLDOWN_MS) return false
-  sessionStorage.setItem(REAUTH_FLAG, String(Date.now()))
-  clearAuth0LocalStorageCache()
+  try {
+    const last = Number(sessionStorage.getItem(REAUTH_FLAG) || 0)
+    if (Date.now() - last < REAUTH_COOLDOWN_MS) return false
+    sessionStorage.setItem(REAUTH_FLAG, String(Date.now()))
+    clearAuth0LocalStorageCache()
+  } catch {
+    // No durable cooldown means an automatic redirect could loop.
+    return false
+  }
   loginWithRedirect()
   return true
 }
@@ -115,7 +120,7 @@ async function getTokenWithRetry(getAccessTokenSilently: () => Promise<string>, 
   for (let i = 0; i < attempts; i++) {
     try {
       const token = await withTimeout(getAccessTokenSilently(), TOKEN_CALL_TIMEOUT_MS)
-      sessionStorage.removeItem(REAUTH_FLAG)
+      try { sessionStorage.removeItem(REAUTH_FLAG) } catch { /* Token is still valid. */ }
       return token
     } catch (err) {
       if (isUnrecoverableAuthError(err)) throw new UnrecoverableAuthError(String((err as Error).message))
@@ -256,7 +261,10 @@ export function AuthTokenProvider({ children }: { children: React.ReactNode }) {
           <p className="text-sm text-gray-700 dark:text-prosota-paper font-medium mb-1">Your sign-in session couldn't be renewed</p>
           <p className="text-sm text-gray-500 dark:text-prosota-muted mb-4">Sign in again to continue.</p>
           <button
-            onClick={() => { sessionStorage.removeItem(REAUTH_FLAG); reauthenticate(loginWithRedirect) }}
+            onClick={() => {
+              try { sessionStorage.removeItem(REAUTH_FLAG) } catch { /* Explicit sign-in below. */ }
+              if (!reauthenticate(loginWithRedirect)) void loginWithRedirect()
+            }}
             className="text-sm bg-blue-600 dark:bg-prosota-azure text-white px-4 py-2 rounded-lg font-medium hover:bg-blue-700 transition-colors"
           >
             Sign in again

@@ -39,8 +39,13 @@ export function isStaleChunkError(err: unknown): boolean {
 // one reloading marks the tab as "already tried," so the other doesn't
 // also fire a second reload on top of it.
 export function reloadOnceForStaleChunk(): boolean {
-  if (sessionStorage.getItem(RELOADED_FLAG)) return false
-  sessionStorage.setItem(RELOADED_FLAG, '1')
+  try {
+    if (sessionStorage.getItem(RELOADED_FLAG)) return false
+    sessionStorage.setItem(RELOADED_FLAG, '1')
+  } catch {
+    // Fall back to manual recovery if a reload loop cannot be prevented.
+    return false
+  }
   window.location.reload()
   return true
 }

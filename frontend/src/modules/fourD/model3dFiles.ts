@@ -28,6 +28,8 @@ export interface Model3DFile {
   kind: Model3DKind
   source_up_axis: UpAxis
   size_bytes: number
+  // Optional on older backends. Only the current project listing is trusted by restore.
+  content_version?: string | null
   created_at: string
   updated_at: string
   // Nullable at the backend (see model3d_file.py's own schema comment) — a
@@ -104,22 +106,52 @@ export async function uploadModel3DFile(
 export async function downloadModel3DFile(
   file: Pick<Model3DFile, 'id' | 'project_id'> & { size_bytes?: number },
 ): Promise<Blob> {
-  const version = await getModelContentVersion(file.id)
+  return downloadVersion(file, await getModelContentVersion(file.id))
+}
+
+async function downloadVersion(
+  file: Pick<Model3DFile, 'id' | 'project_id'> & { size_bytes?: number }, version: string, signal?: AbortSignal,
+): Promise<Blob> {
+  signal?.throwIfAborted()
   const stored = await getOrDownloadFile(
     'model', file.project_id, `${file.id}:${version}`,
-    () => downloadLargeBlob(`/api/v1/model3d-files/${file.id}/download`), file.size_bytes,
+    () => downloadLargeBlob(`/api/v1/model3d-files/${file.id}/download`, false, signal), file.size_bytes,
   )
+  signal?.throwIfAborted()
   return decompressIfGzip(stored)
 }
 
-export const pruneModel3DFileCache = async (projectId: string, keepFileIds: string[]) => {
-  try {
-    const keys = await Promise.all(keepFileIds.map(async id => {
-      const version = await getModelContentVersion(id)
-      return `${id}:${version}`
-    }))
-    await pruneCachedFiles('model', projectId, keys)
-  } catch { /* Keep the cache when a version cannot be checked. */ }
+// Keep the first file's coordinate origin deterministic even when downloads
+// finish out of order. Bound both concurrent transfers AND completed blobs
+// waiting behind a slow IFC parse. Removing each promise releases its blob.
+const RESTORE_WINDOW = 4
+
+export async function* downloadSavedModels(projectId: string, files: Model3DFile[], signal: AbortSignal) {
+  const keys: string[] = []
+  async function fetchFile(file: Model3DFile) {
+    try {
+      // Use a version from this listing only. Later exports and reloads must
+      // still revalidate because an IFC revision can keep the same file id.
+      const version = file.content_version && /^[a-f0-9]{24}$/.test(file.content_version)
+        ? file.content_version : await getModelContentVersion(file.id)
+      const blob = await downloadVersion(file, version, signal)
+      keys.push(`${file.id}:${version}`)
+      return { file, blob, error: null }
+    } catch (error) {
+      // A queued failure must not reject unobserved while another file parses.
+      return { file, blob: null, error }
+    }
+  }
+  const queue: ReturnType<typeof fetchFile>[] = []
+  let next = 0
+  while (!signal.aborted && (queue.length || next < files.length)) {
+    while (next < files.length && queue.length < RESTORE_WINDOW) queue.push(fetchFile(files[next++]))
+    const result = await queue.shift()!
+    if (signal.aborted) return
+    yield result
+  }
+  // An interrupted or partial restore must never evict the project's cache.
+  if (!signal.aborted && keys.length === files.length) void pruneCachedFiles('model', projectId, keys)
 }
 
 export async function deleteModel3DFile(fileId: string): Promise<void> {

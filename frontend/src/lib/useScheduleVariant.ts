@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
+import { readPreference, savePreference } from './sessionPreference'
 import { sharedGet } from './sharedGet'
 import { describeLoadError } from './describeLoadError'
 import type { SchedulePeriod, ScheduleVariant } from '@/modules/scheduling/types'
@@ -17,7 +18,7 @@ const STORAGE_PREFIX = 'prosota_selected_schedule_variant:'
 // ProjectContext's own STORAGE_KEY pattern), defaulting to the master
 // variant whenever nothing was saved yet or the saved one's since been
 // deleted.
-export function useActiveScheduleVariant(projectId: string | undefined) {
+export function useActiveScheduleVariant(projectId: string | undefined, { loadList = false } = {}) {
   const requestVersion = useRef(0)
   const [variants, setVariants] = useState<ScheduleVariant[]>([])
   const [variant, setVariant] = useState<ScheduleVariant | null>(null)
@@ -45,7 +46,7 @@ export function useActiveScheduleVariant(projectId: string | undefined) {
     setLoading(true)
     setPeriod(null)
     setVariant(v)
-    if (projectId) sessionStorage.setItem(STORAGE_PREFIX + projectId, v.id)
+    if (projectId) savePreference(STORAGE_PREFIX + projectId, v.id)
     try {
       await loadPeriodFor(v, version)
     } catch (err) {
@@ -76,7 +77,7 @@ export function useActiveScheduleVariant(projectId: string | undefined) {
     try {
       setLoading(true)
       setError(null)
-      const storedId = sessionStorage.getItem(STORAGE_PREFIX + projectId)
+      const storedId = readPreference(STORAGE_PREFIX + projectId)
       // Ignore malformed saved preferences instead of failing the API's UUID validation.
       const selectedId = storedId && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(storedId) ? storedId : undefined
       const { data } = await (share ? sharedGet<ScheduleContext> : api.get<ScheduleContext>)(
@@ -87,8 +88,10 @@ export function useActiveScheduleVariant(projectId: string | undefined) {
       setVariant(data.variant)
       setPeriod(data.period)
       setVariants([data.variant])
-      // Only the picker needs the full list; it must not hold up the grid.
-      api.get<ScheduleVariant[]>('/api/v1/schedule-variants/', { params: { project_id: projectId } })
+      // Summary widgets, registers and 4D only need the active context.
+      // Never fan out a full list request from every mounted widget.
+      if (!loadList) return
+      sharedGet<ScheduleVariant[]>('/api/v1/schedule-variants/', { params: { project_id: projectId } })
         .then(({ data: list }) => { if (version === requestVersion.current) setVariants(list) })
         .catch(() => {})
     } catch (err) {
@@ -105,7 +108,7 @@ export function useActiveScheduleVariant(projectId: string | undefined) {
     bootstrap(true)
     return () => { requestVersion.current++ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId])
+  }, [projectId, loadList])
 
   const createVariant = async (name: string, variantType: string | null, duplicateFromVariantId?: string) => {
     const { data } = await api.post<ScheduleVariant>('/api/v1/schedule-variants/', {

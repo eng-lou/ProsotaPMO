@@ -7,7 +7,7 @@ import { recalculateCosts, saveSpreadRange, type ResourceSpread } from '@/lib/re
 import { formatDateTime } from './dateTime'
 import { buildCalendarLookup, resolveHoursPerDay } from './durationDisplay'
 import { RESOURCE_CHART_Y_AXIS_WIDTH, resourceHeaderTextColor, type ResourcesLayoutPrefs } from './resourcesLayout'
-import { eachDate, usageUnitFactor, type UsageProfileSeries, type AssignmentRow } from './useResourcesTabData'
+import { eachDate, sumTrackingMetric, usageUnitFactor, type UsageProfileSeries, type AssignmentRow } from './useResourcesTabData'
 import type { Calendar, Resource, ResourceAssignment } from './types'
 
 interface Props {
@@ -136,11 +136,10 @@ function ResourceTrackingWidgetImpl({
     const result = new Map<string, { actual: (number | null)[]; earned: (number | null)[] }>()
     for (const resource of trackedResources) {
       const rows = baseAssignmentsByResource.get(resource.id) ?? []
-      const sum = (map: Map<string, (number | null)[]>) => buckets.map((_, i) => {
-        const values = rows.map(row => map.get(row.assignment.id)?.[i] ?? null).filter((v): v is number => v !== null)
-        return values.length ? values.reduce((a, b) => a + b, 0) : null
+      result.set(resource.id, {
+        actual: sumTrackingMetric(rows, figures.actualByAssignment, buckets.length),
+        earned: sumTrackingMetric(rows, figures.evByAssignment, buckets.length),
       })
-      result.set(resource.id, { actual: sum(figures.actualByAssignment), earned: sum(figures.evByAssignment) })
     }
     return result
   }, [trackedResources, baseAssignmentsByResource, buckets, figures])

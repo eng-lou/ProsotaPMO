@@ -3,6 +3,7 @@ import { isStaleChunkError, reloadOnceForStaleChunk } from '@/lib/staleChunkRelo
 
 interface Props {
   children: ReactNode
+  workspace?: string
 }
 
 interface State {
@@ -43,6 +44,20 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error) {
+      if (this.props.workspace) {
+        return (
+          <section role="alert" className="mx-auto max-w-xl p-8 text-sm text-gray-700 dark:text-prosota-paper">
+            <h2 className="text-lg font-semibold">{this.props.workspace} could not be displayed</h2>
+            <p className="mt-2">Retry this view or use the sidebar to continue working in another module.</p>
+            <details className="my-4 break-words">
+              <summary className="cursor-pointer">Error details</summary>
+              <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap">{this.state.error.message}{this.state.componentStack}</pre>
+            </details>
+            <button className="rounded bg-blue-600 px-4 py-2 text-white" onClick={() => this.setState({ error: null, componentStack: null })}>Retry view</button>
+            <button className="ml-4 underline" onClick={() => window.location.reload()}>Reload page</button>
+          </section>
+        )
+      }
       return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-prosota-ink p-8">
           <div className="max-w-lg w-full bg-white dark:bg-prosota-panel border border-red-200 dark:border-red-500/30 rounded-lg shadow-sm p-6">

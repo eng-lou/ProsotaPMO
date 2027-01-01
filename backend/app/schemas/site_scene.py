@@ -2,6 +2,7 @@ from app.schemas.work_sequence import WorkSequence
 from app.schemas.climbing_formwork import ClimbingFormwork
 from app.schemas.load_handling import LoadHandling
 from datetime import timezone
+from graphlib import CycleError, TopologicalSorter
 from typing import Literal
 from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -395,28 +396,26 @@ class SceneEdit(BaseModel):
                     if target.work_sequence or target.climbing_formwork or target.path_motion or target.attachment or (target.load_handling and target.load_handling.events):
                         raise ValueError('Work targets must be stationary objects')
                     claimed.add(target_id)
-        done=set()
-        def visit(item_id, chain):
-            if item_id in chain:
-                raise ValueError('Load transfers and attachments cannot form a cycle')
-            if item_id in done:
-                return
-            item=by_id[item_id]
-            parents=([item.attachment.parent_id] if item.attachment else [])+[e.parent_id for e in (item.load_handling.events if item.load_handling else []) if e.parent_id]+[leg.parent_id for e in (item.load_handling.events if item.load_handling else []) if e.rigging for leg in e.rigging.legs]
-            for parent in parents:
-                if parent not in by_id:
-                    raise ValueError('Remove load transfers before removing their carrier')
-                visit(parent,chain|{item_id})
-            done.add(item_id)
-        for item_id in by_id:
-            visit(item_id,set())
+        # One iterative check covers attachments, carriers, rigging legs and
+        # mixed chains. Rewalking every parent chain costs quadratic time.
+        graph = TopologicalSorter()
         for item in self.items:
-            visited={item.id}; current=item
-            while current.attachment:
-                parent=current.attachment.parent_id
+            if item.attachment:
+                parent = item.attachment.parent_id
                 if parent not in by_id:
                     raise ValueError('Remove attachments before removing their parent object')
-                if parent in visited:
-                    raise ValueError('Attachments cannot form a cycle')
-                visited.add(parent); current=by_id[parent]
+                graph.add(item.id, parent)
+            if item.load_handling:
+                for event in item.load_handling.events:
+                    parents = [event.parent_id] if event.parent_id else []
+                    if event.rigging:
+                        parents.extend(leg.parent_id for leg in event.rigging.legs)
+                    for parent in parents:
+                        if parent not in by_id:
+                            raise ValueError('Remove load transfers before removing their carrier')
+                        graph.add(item.id, parent)
+        try:
+            graph.prepare()
+        except CycleError as exc:
+            raise ValueError('Load transfers and attachments cannot form a cycle') from exc
         return self

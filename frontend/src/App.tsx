@@ -5,6 +5,7 @@ import { useAuth0 } from '@auth0/auth0-react'
 import { AccessPendingScreen } from './components/AccessPendingScreen'
 import { DesktopSignIn } from './components/DesktopSignIn'
 import { HomePage } from './components/HomePage'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoadingState } from './components/LoadingState'
 import { Layout } from './components/Layout'
 import { AuthTokenProvider } from './lib/AuthTokenProvider'
@@ -90,11 +91,20 @@ function PersistentFourD() {
 
   return (
     <div className={active ? 'h-full' : 'hidden'}>
-      <Suspense fallback={<LoadingState label="Opening the BIM workspace…" />}>
-        <FourD active={active} />
-      </Suspense>
+      <ErrorBoundary workspace="The BIM workspace">
+        <Suspense fallback={<LoadingState label="Opening the BIM workspace…" />}>
+          <FourD active={active} />
+        </Suspense>
+      </ErrorBoundary>
     </div>
   )
+}
+
+// A failed module leaves the sidebar and the other workspaces mounted.
+// Navigating away resets the failure without discarding the 4D scene.
+function RoutedWorkspace({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation()
+  return <ErrorBoundary key={pathname} workspace="This view">{children}</ErrorBoundary>
 }
 
 function AuthenticatedApp() {
@@ -117,27 +127,23 @@ function AuthenticatedApp() {
           <Route path="*" element={<ProjectSelector />} />
         </Routes>
       ) : (
-        <Layout>
+        <Layout key={selectedProject.id}>
           <PersistentFourD />
-          {/* One shared boundary, not one per lazy route (2026-07-21) —
-              <Routes> only ever mounts one matched route at a time, so at
-              most one of these five lazy chunks is ever loading at once;
-              a single fallback here is exactly as correct as wrapping each
-              <Route> individually and doesn't repeat the same fallback
-              markup five times. */}
-          <Suspense fallback={<LoadingState label="Opening your workspace…" />}>
-            <Routes key={undoRevision}>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/projects" element={<ProjectSelector />} />
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/scheduling" element={<Scheduling />} />
-              <Route path="/risks" element={<RiskRegister />} />
-              <Route path="/costs" element={<CostPlan />} />
-              <Route path="/icd" element={<IcdTracker />} />
-              <Route path="/4d" element={null} />
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </Suspense>
+          <RoutedWorkspace>
+            <Suspense fallback={<LoadingState label="Opening your workspace…" />}>
+              <Routes key={undoRevision}>
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/projects" element={<ProjectSelector />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/scheduling" element={<Scheduling />} />
+                <Route path="/risks" element={<RiskRegister />} />
+                <Route path="/costs" element={<CostPlan />} />
+                <Route path="/icd" element={<IcdTracker />} />
+                <Route path="/4d" element={null} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </Suspense>
+          </RoutedWorkspace>
         </Layout>
       )}
     </BrowserRouter>
@@ -191,7 +197,7 @@ function AccessGate() {
   if (window.location.pathname === '/desktop-signin') return <DesktopSignIn approved />
 
   return (
-    <ProjectProvider>
+    <ProjectProvider key={currentUser.id + '/' + currentUser.org_id} userId={currentUser.id} orgId={currentUser.org_id}>
       <AuthenticatedApp />
       <ConfirmHost />
     </ProjectProvider>

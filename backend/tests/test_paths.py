@@ -238,7 +238,8 @@ async def test_site_path_binding_survives_reload_and_route_deletion(client: Asyn
     assert saved.status_code == 200, saved.text
     loaded = (await client.get(url)).json()
     assert len(loaded['items']) == 2
-    assert all(i['path_motion'] == motion for i in loaded['items'])
+    # Independent paths now serialise the optional schedule binding as null.
+    assert all(i['path_motion'] == {**motion, 'activity_id': None} for i in loaded['items'])
     assert (await client.delete(f"/api/v1/paths/{path['id']}")).status_code == 204
     cleared = (await client.get(url)).json()
     assert cleared['revision'] == loaded['revision'] + 1

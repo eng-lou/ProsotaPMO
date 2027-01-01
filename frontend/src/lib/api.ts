@@ -72,8 +72,10 @@ const isRetryable = (err: unknown) => {
 // Signed storage URLs carry their own credentials. Never send the app token.
 const storageDownloadClient = axios.create()
 
-async function downloadOnce(url: string, external: boolean): Promise<Blob> {
+async function downloadOnce(url: string, external: boolean, signal?: AbortSignal): Promise<Blob> {
   const controller = new AbortController()
+  const cancel = () => controller.abort()
+  signal?.addEventListener('abort', cancel, { once: true })
   let timer = setTimeout(() => controller.abort(), STALL_TIMEOUT_MS)
   const resetWatchdog = () => {
     clearTimeout(timer)
@@ -93,15 +95,19 @@ async function downloadOnce(url: string, external: boolean): Promise<Blob> {
     }
     throw err
   } finally {
+    signal?.removeEventListener('abort', cancel)
     clearTimeout(timer)
   }
 }
 
-export async function downloadLargeBlob(url: string, external = false): Promise<Blob> {
+export async function downloadLargeBlob(url: string, external = false, signal?: AbortSignal): Promise<Blob> {
   for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted()
     try {
-      return await downloadOnce(url, external)
+      return await downloadOnce(url, external, signal)
     } catch (err) {
+      // A project switch is intentional, never a stalled transfer to retry.
+      signal?.throwIfAborted()
       if (attempt >= RETRY_DELAYS_MS.length || !isRetryable(err)) {
         if (attempt === 0) throw err
         const detail = err instanceof Error ? err.message : String(err)

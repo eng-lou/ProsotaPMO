@@ -10,6 +10,31 @@ export interface AssignmentRow {
   activity: Activity
 }
 
+// Each assignment used to contribute two arguments to Math.min/max.
+// Walk the existing groups in place so even very large imports fit.
+export function assignmentDateRange(groups: Map<string, AssignmentRow[]>, now = new Date()) {
+  let first = Infinity, last = -Infinity
+  for (const rows of groups.values()) {
+    for (const { activity } of rows) {
+      const start = activity.start ? Date.parse(activity.start) : NaN
+      const finish = activity.finish ? Date.parse(activity.finish) : NaN
+      if (start < first) first = start
+      if (start > last) last = start
+      if (finish < first) first = finish
+      if (finish > last) last = finish
+    }
+  }
+  if (first === Infinity) {
+    const end = new Date(now)
+    end.setDate(end.getDate() + 30)
+    return { start: now, end }
+  }
+  const start = new Date(first), end = new Date(last)
+  start.setDate(start.getDate() - 7)
+  end.setDate(end.getDate() + 7)
+  return { start, end }
+}
+
 // Shared across Resource Tracking, Resource Usage Profile, and Print/Export
 // (2026-07-08, per Maro: "full interactivity" + a unified Page Setup/Print/
 // Export spanning all three tables) — one fetch per resource instead of each
@@ -23,8 +48,8 @@ export function useResourcesTabData(
   const [loading, setLoading] = useState(true)
   const [spreadFetchError, setSpreadFetchError] = useState<string | null>(null)
 
-  const activitiesById = useMemo(() => new Map(activities.map(a => [a.id, a])), [activities])
-  const assignedResourceIds = useMemo(() => new Set(resourceAssignments.map(a => a.resource_id)), [resourceAssignments])
+  const activitiesById = useMemo(() => enabled ? new Map(activities.map(a => [a.id, a])) : new Map<string, Activity>(), [enabled, activities])
+  const assignedResourceIds = useMemo(() => enabled ? new Set(resourceAssignments.map(a => a.resource_id)) : new Set<string>(), [enabled, resourceAssignments])
 
   const trackedResources = useMemo(
     () => enabled ? resources.filter(r =>
@@ -53,24 +78,7 @@ export function useResourcesTabData(
     return map
   }, [enabled, resourceAssignments, activitiesById])
 
-  const autoRange = useMemo(() => {
-    const dates = [...assignmentsByResource.values()]
-      .flat()
-      .flatMap(({ activity }) => [activity.start, activity.finish])
-      .filter((v): v is string => v != null)
-      .map(v => new Date(v))
-    const today = new Date()
-    if (dates.length === 0) {
-      const end = new Date(today)
-      end.setDate(end.getDate() + 30)
-      return { start: today, end }
-    }
-    const min = new Date(Math.min(...dates.map(d => d.getTime())))
-    const max = new Date(Math.max(...dates.map(d => d.getTime())))
-    min.setDate(min.getDate() - 7)
-    max.setDate(max.getDate() + 7)
-    return { start: min, end: max }
-  }, [assignmentsByResource])
+  const autoRange = useMemo(() => assignmentDateRange(assignmentsByResource), [assignmentsByResource])
 
   const rangeStart = rangeStartOverride ?? autoRange.start
   const rangeEnd = rangeEndOverride ?? autoRange.end
@@ -153,8 +161,7 @@ export function useResourcesTabData(
   // Memoized (2026-07-17 perf fix, per a real perf audit) — this used to be
   // a plain object literal, a brand new reference every render regardless
   // of whether any of its fields actually changed. Every caller's own
-  // useMemo keyed on this whole object (Scheduling.tsx's
-  // printScopedTrackedResources/resourcesPrintGroups/resourcesProfileBars)
+  // useMemo keyed on this whole object
   // was silently defeated by that — recomputing on every Scheduling.tsx
   // render, not just when resource data itself changed.
   return useMemo(() => ({
@@ -297,6 +304,21 @@ export interface UsageProfileSeries {
   limitValue: number
 }
 
+// Add rows in assignment order, reading the map only once per row.
+// Preserve the difference between zero recorded and nothing recorded.
+export function sumTrackingMetric(rows: AssignmentRow[], figures: Map<string, (number | null)[]>, count: number) {
+  const totals: (number | null)[] = new Array(count).fill(null)
+  for (const { assignment } of rows) {
+    const values = figures.get(assignment.id)
+    if (!values) continue
+    for (let i = 0; i < count; ++i) {
+      const value = values[i]
+      if (value != null) totals[i] = (totals[i] ?? 0) + value
+    }
+  }
+  return totals
+}
+
 // Converts a £ figure to the resource's day-rate-based hours/days
 // equivalent — the exact same "cost / day-rate = days, x max_hours_per_day
 // = hours" conversion ResourceAssignments.tsx's own Actual Hours/Days
@@ -330,6 +352,9 @@ export function computeUsageProfileSeries(
   const actualValues: (number | null)[] = buckets.map(() => null)
   const evValues: (number | null)[] = buckets.map(() => null)
 
+  if (!trackedResources.length) {
+    return { actualByAssignment, evByAssignment, budgetValues, actualValues, evValues, estimatedPhasing, limitValue: 0 }
+  }
   const demand = aggregateDemand(trackedResources, assignmentsByResource, buckets, spreadByResource, selectedActivityIds, unit, dataDate)
   demand.bars.forEach((value, i) => { budgetValues[i] = value; capacityByBucket[i] = demand.capacityByBucket[i] })
 

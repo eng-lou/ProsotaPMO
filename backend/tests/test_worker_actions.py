@@ -1,5 +1,6 @@
 import copy
 import unittest
+import pytest
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -34,5 +35,18 @@ class WorkerActionsTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'cycle'):SceneEdit(items=[a,b],command_id=uid(8),expected_revision=0)
   b['path_motion']=dict(path_id=uid(6),start=action()['start'])
   with self.assertRaises(ValueError):SiteItem.model_validate(b)
+
+def test_deep_attachment_chain_and_closing_edge():
+    items = [actor(i) for i in range(1500, 0, -1)]
+    def attachment(parent):
+        return dict(parent_id=uid(parent), node='', start=action()['start'], end=action()['end'])
+    for i, item in enumerate(items[:-1]):
+        item['attachment'] = attachment(1499 - i)
+    scene = SceneEdit(items=items, command_id=uid(2000), expected_revision=0)
+    assert len(scene.items) == 1500
+    items[-1]['attachment'] = attachment(1500)
+    with pytest.raises(ValueError, match='cycle'):
+        SceneEdit(items=items, command_id=uid(2000), expected_revision=0)
+
 
 if __name__=='__main__':unittest.main()

@@ -44,7 +44,7 @@ import { ResourcePoolWidget } from './ResourcePoolWidget'
 import { ResourceTrackingWidget } from './ResourceTrackingWidget'
 import { RESOURCE_USAGE_COLORS, ResourceUsageProfileWidget } from './ResourceUsageProfileWidget'
 import { ResourcesPrintView } from './ResourcesPrintView'
-import type { PrintResourceGroup } from './ResourceTrackingPrintView'
+import { resourceTrackingReport } from './resourceTrackingReport'
 import {
   ALL_RESOURCES_PRINT_TABLES, DEFAULT_RESOURCES_LAYOUT, DEFAULT_RESOURCES_PRINT_FONTS, loadResourcesLayout,
   loadResourcesPageSetupTables, loadResourcesPrintFonts, loadResourcesPrintTables, RESOURCES_PRINT_TABLE_LABELS,
@@ -62,7 +62,7 @@ import {
   findNextOverallocatedTarget, levelTarget,
   type LevelingGranularity, type LevelingMode, type LevelingTarget,
 } from './resourceLeveling'
-import { computeUsageProfileSeries, computeUsageProfileBars, eachDate, indexSpread, usageUnitFactor, useResourcesTabData } from './useResourcesTabData'
+import { computeUsageProfileSeries, computeUsageProfileBars, useResourcesTabData } from './useResourcesTabData'
 import {
   ACTIVITY_TYPES, type Activity, type ActivityRelationship, type ActualsHistoryItem, type Calendar, type QualityReport,
   type Resource, type ResourceAssignment, type SchedulingFilter,
@@ -561,7 +561,7 @@ export function Scheduling({initialTab = 'schedule'}: {initialTab?: 'schedule' |
     variant: activeVariant, variants: scheduleVariants, period, loading: periodLoading, error: periodError,
     refetch: refetchPeriod, refetchVariants, selectVariant, createVariant, renameVariant, deleteVariant, promoteVariant,
     promoteBaselineToVariant,
-  } = useActiveScheduleVariant(selectedProject?.id)
+  } = useActiveScheduleVariant(selectedProject?.id, { loadList: true })
   const { letterhead, save: saveLetterhead, refetch: refetchLetterhead } = useProjectLetterhead(selectedProject?.id)
   const { style: ganttStyle, refetch: refetchGanttStyle } = useActiveGanttStyle(selectedProject?.id)
   const {
@@ -770,9 +770,10 @@ export function Scheduling({initialTab = 'schedule'}: {initialTab?: 'schedule' |
     })
   }, [])
   const handleCollapseAllResources = () => {
+    const assigned = new Set(resourceAssignments.map(a => a.resource_id))
     setCollapsedResourceIds(new Set(
       resources
-        .filter(r => (r.resource_type === 'labour' || r.resource_type === 'equipment' || r.resource_type === 'crew') && resourceAssignments.some(a => a.resource_id === r.id))
+        .filter(r => (r.resource_type === 'labour' || r.resource_type === 'equipment' || r.resource_type === 'crew') && assigned.has(r.id))
         .map(r => r.id)
     ))
   }
@@ -931,87 +932,20 @@ export function Scheduling({initialTab = 'schedule'}: {initialTab?: 'schedule' |
     [resourcesTabData.trackedResources, printScopedResourceIds]
   )
 
-  // Pre-computed once here (not inside ResourceTrackingWidget any more) so
-  // both the on-screen widget and the unified print/export can share it —
-  // print/export additionally scope by printScopedResourceIds/
-  // selectedActivityIds; the on-screen widget (which reads resourcesTabData
-  // directly, not this) intentionally keeps showing everything while you're
-  // still working, only print narrows down to the current selection.
-  // Collapsed resources (2026-09-06, per Maro: "if i collapse some and
-  // expand some or expand all etc, it should be reflected like that in
-  // the print/xlsx") keep their own header/rollup row — bucketHours below
-  // is computed from the real scoped rows regardless, so a collapsed
-  // resource's total still reflects its true summed hours — but their
-  // individual activity child rows are omitted, matching exactly what's
-  // hidden on screen. A resource with genuinely no scoped rows (none of
-  // its assignments match the current activity selection) is still
-  // dropped entirely, same as before — collapse only ever hides rows that
-  // do exist, it never manufactures a reason to hide a resource outright.
+  // The live table and its reports share the same AC/EV calculations.
   const trackingFigures = useMemo(() => computeUsageProfileSeries(
     resourcesTabData.trackedResources, resourcesTabData.assignmentsByResource, resourcesTabData.buckets,
     resourcesTabData.spreadByResource, new Set(), resourcesUnit,
     period?.start_date ? new Date(period.start_date) : new Date(), actualsHistory,
-  ), [resourcesTabData, resourcesUnit, period?.start_date, actualsHistory])
+  ), [resourcesTabData.trackedResources, resourcesTabData.assignmentsByResource, resourcesTabData.buckets,
+    resourcesTabData.spreadByResource, resourcesUnit, period?.start_date, actualsHistory])
 
-  const resourcesPrintGroups: PrintResourceGroup[] = useMemo(() => printScopedTrackedResources.map(resource => {
-    const allRows = resourcesTabData.assignmentsByResource.get(resource.id) ?? []
-    const scopedRows = selectedActivityIds.size > 0 ? allRows.filter(row => selectedActivityIds.has(row.activity.id)) : allRows
-    const hasScopedRows = scopedRows.length > 0
-    const spread = resourcesTabData.spreadByResource.get(resource.id)
-    const { hoursByAssignmentDate, capacityByDate } = indexSpread(spread)
-    // Print/export mirror whatever unit is currently selected on screen
-    // (2026-07-10, per Maro) — same per-resource factor as the screen
-    // widget's own toDisplay/computeUsageProfileBars.
-    const factor = usageUnitFactor(resource, resourcesUnit)
-    const bucketHoursFor = (assignmentId: string) => resourcesTabData.buckets.map(bucket => {
-      let hours = 0
-      for (const d of eachDate(bucket.start, bucket.end)) {
-        hours += hoursByAssignmentDate.get(`${assignmentId}:${d}`)?.hours ?? 0
-      }
-      return hours * factor
-    })
-    // Computed once per row, not once per (bucket x row) pair (2026-07-17
-    // perf fix, per a real perf audit) — rollup used to re-derive each
-    // row's WHOLE bucketHoursFor array (itself an O(buckets x days) scan)
-    // just to pluck out a single bucket's value, for every bucket, an
-    // O(buckets^2 x rows x days) blowup. Same "compute once, reuse" fix as
-    // computeUsageProfileBars' own 2026-07-17 header in useResourcesTabData.ts.
-    // Rollup always sums scopedRows (every real row), not the possibly-
-    // collapsed-to-empty `rows` below — a collapsed resource's own header
-    // total must still reflect its true summed hours, exactly as it does
-    // on screen, even though its child rows are omitted from the table.
-    const scopedRowsWithHours = scopedRows.map(row => ({ row, bucketHours: bucketHoursFor(row.assignment.id),
-      actual: trackingFigures.actualByAssignment.get(row.assignment.id) ?? resourcesTabData.buckets.map(() => null),
-      earned: trackingFigures.evByAssignment.get(row.assignment.id) ?? resourcesTabData.buckets.map(() => null),
-    }))
-    const rollupMetric = (key: 'actual' | 'earned') => resourcesTabData.buckets.map((_, i) => {
-      const values = scopedRowsWithHours.map(row => row[key][i]).filter((v): v is number => v !== null)
-      return values.length ? values.reduce((a, b) => a + b, 0) : null
-    })
-    const rollup = resourcesTabData.buckets.map((_, i) => scopedRowsWithHours.reduce((sum, { bucketHours }) => sum + bucketHours[i], 0))
-    const rowsWithHours = collapsedResourceIds.has(resource.id) ? [] : scopedRowsWithHours
-    return {
-      resourceName: resource.name,
-      capacity: resourcesTabData.buckets.map(bucket => eachDate(bucket.start, bucket.end).reduce((sum, date) => sum + (capacityByDate.get(date) ?? 0) * factor, 0)),
-      bucketHours: rollup, actual: rollupMetric('actual'), earned: rollupMetric('earned'),
-      hasScopedRows,
-      rows: rowsWithHours.map(({ row, bucketHours, actual, earned }) => ({
-        code: row.activity.code, name: row.activity.task_name,
-        start: row.activity.start ? formatDateTime(row.activity.start, false) : null,
-        finish: row.activity.finish ? formatDateTime(row.activity.finish, false) : null,
-        bucketHours, actual, earned,
-      })),
-    }
-  }).filter(group => group.hasScopedRows).map(({ hasScopedRows: _drop, ...group }) => group),
-  [printScopedTrackedResources, resourcesTabData, selectedActivityIds, resourcesUnit, collapsedResourceIds, trackingFigures])
-
-  const resourcesProfileBars = useMemo(
-    () => computeUsageProfileBars(
-      printScopedTrackedResources, resourcesTabData.assignmentsByResource, resourcesTabData.buckets,
-      resourcesTabData.spreadByResource, selectedActivityIds, resourcesUnit,
-    ),
-    [printScopedTrackedResources, resourcesTabData, selectedActivityIds, resourcesUnit]
-  )
+  // Generate full report rows only for a mounted print view or an actual
+  // export. The screen uses a windowed table and never consumes these rows.
+  const trackingReport = useCallback((tables: Set<ResourcesPrintTable>) => resourceTrackingReport(
+    tables, printScopedTrackedResources, resourcesTabData, selectedActivityIds, collapsedResourceIds,
+    resourcesUnit, trackingFigures,
+  ), [printScopedTrackedResources, resourcesTabData, selectedActivityIds, collapsedResourceIds, resourcesUnit, trackingFigures])
 
   const handleResourcesExport = async () => {
     // A workbook needs at least one sheet — every table unchecked (possible
@@ -1031,10 +965,14 @@ export function Scheduling({initialTab = 'schedule'}: {initialTab?: 'schedule' |
     // Loaded on demand instead, matching the same lazy-chunk pattern
     // App.tsx's own routes already use for FourD/Scheduling/etc.
     const { downloadResourcesExcel } = await import('./exportResourcesExcel')
+    const resourcesProfileBars = resourcesPrintTables.has('profile')
+      ? computeUsageProfileBars(printScopedTrackedResources, resourcesTabData.assignmentsByResource, resourcesTabData.buckets,
+        resourcesTabData.spreadByResource, selectedActivityIds, resourcesUnit)
+      : { barValues: [], limitValue: 0 }
     await downloadResourcesExcel({
       tables: resourcesPrintTables, projectName: selectedProject?.name ?? 'Project',
       resources: printScopedResources, calendars,
-      printGroups: resourcesPrintGroups, bucketLabels: resourcesTabData.buckets.map(b => b.label),
+      printGroups: trackingReport(resourcesPrintTables), bucketLabels: resourcesTabData.buckets.map(b => b.label),
       profileBarValues: resourcesProfileBars.barValues, profileLimit: resourcesProfileBars.limitValue,
       unit: resourcesUnit,
     })
@@ -1235,6 +1173,10 @@ export function Scheduling({initialTab = 'schedule'}: {initialTab?: 'schedule' |
   // flushSync, which commits the DOM synchronously before the browser lays
   // out the printed page. Unmounted again on `afterprint`.
   const [printMounted, setPrintMounted] = useState(false)
+  const resourcesPrintGroups = useMemo(
+    () => printMounted && activeTab === 'resources' ? trackingReport(resourcesPageSetupTables) : [],
+    [printMounted, activeTab, trackingReport, resourcesPageSetupTables],
+  )
   useEffect(() => {
     const before = () => flushSync(() => setPrintMounted(true))
     const after = () => setPrintMounted(false)
@@ -3164,6 +3106,7 @@ export function Scheduling({initialTab = 'schedule'}: {initialTab?: 'schedule' |
             onLeftPaneWidthChange={setResourcesLeftPaneWidth}
           />
           <ResourceUsageProfileWidget
+            trackingFigures={trackingFigures}
             showOverallocation={profileOverallocation} onOverallocationChange={setProfileOverallocation}
             periodWidth={resourcePeriodWidth(resourcesUnit, trackingSeries.length)}
             series={profileSeries} onSeriesChange={setProfileSeries}

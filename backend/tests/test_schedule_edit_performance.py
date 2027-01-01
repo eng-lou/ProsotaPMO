@@ -54,6 +54,9 @@ async def test_metadata_edit_skips_network_but_duration_recalculates(db, project
     row = await service.create_activity(db, ActivityCreate(project_id=project.id,
         schedule_period_id=live_schedule_period.id, task_name='New Activity', duration_hours=8))
     original = (row.start, row.finish, row.duration_hours)
+    network = (row.total_float_hours, row.free_float_hours, row.is_critical)
+    evm = AsyncMock(wraps=service._attach_evm_fields)
+    monkeypatch.setattr(service, '_attach_evm_fields', evm)
     hierarchy = AsyncMock(wraps=service._recompute_hierarchy)
     cpm = AsyncMock(wraps=service.scheduling_cpm.recompute_schedule)
     monkeypatch.setattr(service, '_recompute_hierarchy', hierarchy)
@@ -63,6 +66,8 @@ async def test_metadata_edit_skips_network_but_duration_recalculates(db, project
     assert result.task_name == 'Core L1-L2'
     assert (result.start, result.finish, result.duration_hours) == original
     assert result.updated_at is not None
+    assert (result.total_float_hours, result.free_float_hours, result.is_critical) == network
+    evm.assert_awaited_once_with(db, [result])
     hierarchy.assert_not_awaited()
     cpm.assert_not_awaited()
     await service.update_activity(db, row.id, ActivityUpdate(duration_hours=16))

@@ -4,6 +4,8 @@ import { PrintLetterheadFooter, PrintLetterheadHeader } from '@/components/Print
 import { DEFAULT_GANTT_STYLE, FONT_FAMILY_CSS, wbsLevelColor, wbsRowBackground, withAlpha, type GanttStyle } from '@/lib/ganttLayout'
 import type { ProjectLetterhead, TimescaleAnchorMode } from '@/lib/letterhead'
 import { formatDateTime } from './dateTime'
+import { scheduleDateRange } from './scheduleDateRange'
+import { groupAssignmentsByActivityId } from '@/lib/resourceLabel'
 import { buildBarLabel, CONNECTOR_STUB, GANTT_ROW_HEIGHT, HEADER_HEIGHT, LABEL_GAP } from './GanttChart'
 import { computeTimeMarks, type GanttZoom } from './ganttZoom'
 import { buildCalendarLookup, formatFloatDays, type CalendarLookup } from './durationDisplay'
@@ -100,17 +102,11 @@ function startOfMonth(d: Date): Date {
 // set yet), in which case computeGanttRange falls back to its own auto value
 // for that side rather than rendering an empty/NaN range.
 function resolveTimescaleAnchor(
-  mode: TimescaleAnchorMode, customDate: string | null, activities: Activity[], dataDate: string | null
+  mode: TimescaleAnchorMode, customDate: string | null, bounds: ReturnType<typeof scheduleDateRange>, dataDate: string | null
 ): Date | null {
   switch (mode) {
-    case 'ps': {
-      const starts = activities.map(a => parseDate(a.start)).filter((d): d is Date => d !== null)
-      return starts.length ? new Date(Math.min(...starts.map(d => d.getTime()))) : null
-    }
-    case 'pf': {
-      const finishes = activities.map(a => parseDate(a.finish)).filter((d): d is Date => d !== null)
-      return finishes.length ? new Date(Math.max(...finishes.map(d => d.getTime()))) : null
-    }
+    case 'ps': return bounds.projectStart
+    case 'pf': return bounds.projectFinish
     case 'dd': return parseDate(dataDate)
     case 'cd': return new Date()
     case 'cw': return startOfWeek(new Date())
@@ -121,11 +117,6 @@ function resolveTimescaleAnchor(
   }
 }
 
-// Same range-finding logic as GanttChart.tsx's internal useMemo — duplicated
-// rather than imported since GanttChart doesn't export it. Print positions
-// everything as a percentage of totalDays (see xGeometryPct below), not
-// pixels, so this doesn't need GanttChart's own zoom-driven pixel constant.
-//
 // letterhead's timescale_start_mode/timescale_finish_mode (2026-07-06, per
 // Maro — Page Setup's Print Timescale section) let either side override this
 // auto-computed range entirely; 'auto' (the default for both) reproduces the
@@ -134,21 +125,11 @@ function resolveTimescaleAnchor(
 function computeGanttRange(
   activities: Activity[], letterhead: ProjectLetterhead | null, dataDate: string | null
 ): { rangeStart: Date; totalDays: number } {
-  const dates = activities
-    .flatMap(a => [a.start, a.finish, a.bl_start, a.bl_finish])
-    .filter((v): v is string => v !== null)
-    .map(v => new Date(v))
-    .filter(d => !Number.isNaN(d.getTime()))
-  const today = new Date()
-  const autoMin = dates.length ? new Date(Math.min(...dates.map(d => d.getTime()))) : today
-  const autoMax = dates.length ? new Date(Math.max(...dates.map(d => d.getTime()))) : today
-  autoMin.setDate(autoMin.getDate() - 7)
-  autoMax.setDate(autoMax.getDate() + 7)
-
+  const bounds = scheduleDateRange(activities)
   const startMode = letterhead?.timescale_start_mode ?? 'auto'
   const finishMode = letterhead?.timescale_finish_mode ?? 'auto'
-  const resolvedStart = resolveTimescaleAnchor(startMode, letterhead?.timescale_start_custom_date ?? null, activities, dataDate) ?? autoMin
-  const resolvedFinish = resolveTimescaleAnchor(finishMode, letterhead?.timescale_finish_custom_date ?? null, activities, dataDate) ?? autoMax
+  const resolvedStart = resolveTimescaleAnchor(startMode, letterhead?.timescale_start_custom_date ?? null, bounds, dataDate) ?? bounds.autoStart
+  const resolvedFinish = resolveTimescaleAnchor(finishMode, letterhead?.timescale_finish_custom_date ?? null, bounds, dataDate) ?? bounds.autoFinish
 
   // Swap rather than render a negative-width Gantt if the resolved Finish
   // ends up earlier than Start (e.g. a custom Finish date typed before Start).
@@ -264,7 +245,7 @@ interface PrintColumnDef {
   key: ColumnKey
   label: string
   align?: 'right'
-  render: (a: Activity, resourceAssignments: ResourceAssignment[], style: GanttStyle, calendarLookup: CalendarLookup, lookups: PrintLookups) => string
+  render: (a: Activity, assignmentsByActivityId: Map<string, ResourceAssignment[]>, style: GanttStyle, calendarLookup: CalendarLookup, lookups: PrintLookups) => string
   cellClassName?: (a: Activity) => string
 }
 
@@ -374,7 +355,7 @@ const PRINT_COLUMNS: PrintColumnDef[] = [
   { key: 'status', label: 'Status', render: a => activityStatus(a) },
   {
     key: 'resources', label: 'Resources',
-    render: (a, resourceAssignments) => resourceAssignments.filter(ra => ra.activity_id === a.id).map(ra => ra.resource_name).join(', ') || '—',
+    render: (a, assignmentsByActivityId) => assignmentsByActivityId.get(a.id)?.map(ra => ra.resource_name).join(', ') || '—',
   },
   {
     key: 'element_count', label: '3D Elements', align: 'right',
@@ -459,6 +440,7 @@ export function SchedulingPrintView({
   udfDefinitions = [], getUdfValue, udfColumnWidth = UDF_COLUMN_WIDTH, ganttStyle = DEFAULT_GANTT_STYLE, ganttZoom = 'week',
   highlightedActivityIds = new Set(), dataDate = null, preview = false, lookups = EMPTY_LOOKUPS,
 }: Props) {
+  const assignmentsByActivityId = useMemo(() => groupAssignmentsByActivityId(resourceAssignments), [resourceAssignments])
   const calendarLookup = useMemo(() => buildCalendarLookup(calendars), [calendars])
   const printedAt = new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   // Mirrors PrintLetterheadFooter's own "nothing to show" guard — `preview`
@@ -670,7 +652,7 @@ export function SchedulingPrintView({
             // not already master-critical, since that's the more prominent
             // signal already (docs/SUBPROJECT_FLOAT_PLAN.md §G).
             const subCritical = ganttStyle.show_sub_critical && a.sub_is_critical === true && !critical
-            const barLabel = buildBarLabel(a, ganttStyle, resourceAssignments)
+            const barLabel = buildBarLabel(a, ganttStyle, assignmentsByActivityId)
             return (
               <tr
                 key={a.id}
@@ -689,7 +671,7 @@ export function SchedulingPrintView({
                     key={c.key} style={dataCellStyle}
                     className={`px-1 py-0.5 border-r border-gray-300 whitespace-nowrap text-ellipsis ${c.align === 'right' ? 'text-right' : ''} ${c.cellClassName?.(a) ?? NORMAL_GREY}`}
                   >
-                    {c.render(a, resourceAssignments, ganttStyle, calendarLookup, lookups)}
+                    {c.render(a, assignmentsByActivityId, ganttStyle, calendarLookup, lookups)}
                   </td>
                 ))}
                 <td
@@ -709,7 +691,7 @@ export function SchedulingPrintView({
                     key={c.key} style={dataCellStyle}
                     className={`px-1 py-0.5 border-r border-gray-300 whitespace-nowrap text-ellipsis ${c.align === 'right' ? 'text-right' : ''} ${c.cellClassName?.(a) ?? NORMAL_GREY}`}
                   >
-                    {c.render(a, resourceAssignments, ganttStyle, calendarLookup, lookups)}
+                    {c.render(a, assignmentsByActivityId, ganttStyle, calendarLookup, lookups)}
                   </td>
                 ))}
                 {udfDefinitions.map(d => {

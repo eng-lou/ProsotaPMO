@@ -20,7 +20,7 @@ from app.models.user_defined_field import UserDefinedFieldDefinition, UserDefine
 from app.schemas.schedule_bulk_generate import BulkAssignmentInput, ScheduleBulkGenerateRequest, ScheduleBulkGenerateResponse
 from app.services import cost_sync, scheduling_cpm
 from app.services.activity import _activity_role, _apply_computed_fields, _next_role_codes_batch, _recompute_hierarchy, _require_live_schedule_period
-from app.services.scheduling_cpm import _find_cycle, _find_cycle_path
+from app.services.scheduling_cpm import _find_cycle_path
 
 
 # Persists a whole staged schedule (WBS + activities + resources +
@@ -208,12 +208,15 @@ async def bulk_generate(db: AsyncSession, data: ScheduleBulkGenerateRequest) -> 
 
     activities_with_assignments: set[uuid.UUID] = set()
     assignments_to_insert: list[tuple[uuid.UUID, uuid.UUID, BulkAssignmentInput]] = []
+    resources_by_temp_id = {}
+    for resource in data.resources:
+        resources_by_temp_id.setdefault(resource.temp_id, resource)
     for i, a in enumerate(data.assignments):
         activity_id = resolved_activity_id_by_assignment[i]
         resource_id = resource_real_id_by_temp_id[a.resource_temp_id]
         if (activity_id, resource_id) in already_assigned_pairs:
             continue
-        resource = next(r for r in data.resources if r.temp_id == a.resource_temp_id)
+        resource = resources_by_temp_id[a.resource_temp_id]
         # Same rule resource_assignment.py's own _validate_assignment_fields
         # enforces for a single create — material has no sensible default
         # utilisation, a quantity must be given.
@@ -223,41 +226,31 @@ async def bulk_generate(db: AsyncSession, data: ScheduleBulkGenerateRequest) -> 
         assignments_to_insert.append((activity_id, resource_id, a))
         already_assigned_pairs.add((activity_id, resource_id))
 
-    # Relationship cycle check, done once in memory against the batch's own
-    # candidate edges plus whatever already exists in this schedule period
-    # (single read-only query — nothing has been added to the session yet,
-    # so this can't trigger a premature autoflush) instead of
-    # would_create_cycle's own per-pair DB round trip.
-    existing_edges_result = await db.execute(
-        select(ActivityRelationship.predecessor_id, ActivityRelationship.successor_id)
-        .join(Activity, Activity.id == ActivityRelationship.predecessor_id)
-        .where(Activity.schedule_period_id == data.schedule_period_id)
-    )
-    edges = list(existing_edges_result.all())
+    # Generation is all-or-nothing. Check the complete graph once before
+    # writing, retaining the named cycle diagnostic for rejected batches.
     relationship_edges: list[tuple[uuid.UUID, uuid.UUID]] = []
+    seen_relationships: set[tuple[uuid.UUID, uuid.UUID, str]] = set()
     for rel in data.relationships:
         if rel.predecessor_temp_id not in real_id_by_temp_id or rel.successor_temp_id not in real_id_by_temp_id:
             raise HTTPException(status_code=422, detail="Unknown predecessor/successor temp_id in relationships")
         predecessor_id = real_id_by_temp_id[rel.predecessor_temp_id]
         successor_id = real_id_by_temp_id[rel.successor_temp_id]
-        edges.append((predecessor_id, successor_id))
+        key = (predecessor_id, successor_id, rel.relationship_type)
+        if key in seen_relationships:
+            raise HTTPException(status_code=422, detail=f"Duplicate {rel.relationship_type} relationship between "
+                                f"'{rel.predecessor_temp_id}' and '{rel.successor_temp_id}'")
+        seen_relationships.add(key)
         relationship_edges.append((predecessor_id, successor_id))
-        node_ids = {n for edge in edges for n in edge}
-        if _find_cycle(edges, node_ids):
-            # _find_cycle_path re-walks the same graph once more, purely to
-            # turn "a cycle exists somewhere" into "here's the actual loop"
-            # (2026-07-21, per Maro — a real rejection against a real, large
-            # generated schedule with no way to tell which of its ~200
-            # relationships were actually involved; this is the fourth time
-            # this exact rejection has come up on a real model, per the
-            # three earlier root-caused fixes already in scheduleGeneration.
-            # ts's own comments — better to make the next one diagnosable
-            # from the error alone than guess at a fifth scenario blind).
-            # temp_id_by_real_id only covers this payload's own new
-            # activities — a cycle that loops back through an activity
-            # already in the DB (this schedule period had prior data before
-            # this generation ran) needs a real query for its task_name.
-            cycle_path = _find_cycle_path(edges, node_ids) or []
+
+    if relationship_edges:
+        existing_edges_result = await db.execute(
+            select(ActivityRelationship.predecessor_id, ActivityRelationship.successor_id)
+            .join(Activity, Activity.id == ActivityRelationship.predecessor_id)
+            .where(Activity.schedule_period_id == data.schedule_period_id)
+        )
+        edges = list(existing_edges_result.all()) + relationship_edges
+        cycle_path = _find_cycle_path(edges, {n for edge in edges for n in edge})
+        if cycle_path:
             temp_id_by_real_id = {v: k for k, v in real_id_by_temp_id.items()}
             unresolved_ids = [n for n in cycle_path if n not in temp_id_by_real_id]
             existing_names_by_id: dict[uuid.UUID, str] = {}
@@ -435,8 +428,16 @@ async def bulk_generate(db: AsyncSession, data: ScheduleBulkGenerateRequest) -> 
     # activity.duration_days, which is only populated once CPM has actually
     # run — cost_sync'ing right after insert would price everything off a
     # still-null duration_days and silently write a zero budget.
-    for activity_id in activities_with_assignments:
-        await cost_sync.sync_cost_element_from_resources(db, activity_id, commit=False)
+    # Batch only the new master activities with assignments. All belong to
+    # this project and have no existing cost line. Edits to existing tasks
+    # retain the single-activity path, including manual unlink handling.
+    if variant.is_master and activities_with_assignments:
+        new_ids = [aid for aid in activities_by_real_id if aid in activities_with_assignments]
+        if new_ids:
+            await cost_sync.sync_cost_elements_from_resources_bulk(db, new_ids)
+        for activity_id in activities_with_assignments:
+            if activity_id not in activities_by_real_id:
+                await cost_sync.sync_cost_element_from_resources(db, activity_id, commit=False)
     await db.commit()
 
     # A real, reproduced bug (2026-07-13, per Maro's screenshot: the root

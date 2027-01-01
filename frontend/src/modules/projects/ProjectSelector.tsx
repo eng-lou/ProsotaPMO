@@ -1,15 +1,17 @@
 import axios from 'axios'
-import { ProjectTransferPanel } from './ProjectTransferPanel'
+import { lazyPanel } from '@/components/LazyPanel'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth0 } from '@auth0/auth0-react'
-import { AccessManagerPanel } from '@/components/AccessManagerPanel'
-import { FeedbackPanel } from '@/components/FeedbackPanel'
+import { FeedbackPanel } from '@/components/DeferredFeedbackPanel'
 import { api } from '@/lib/api'
 import { useCurrentUser } from '@/lib/CurrentUserContext'
 import { useProject, type Project } from '@/lib/ProjectContext'
 import { useFeedbackUnread } from '@/lib/useFeedbackUnread'
 import { pruneRemovedProjectFiles } from '@/lib/fileCache'
+
+const ProjectTransferPanel = lazyPanel(() => import('./ProjectTransferPanel').then(m => ({ default: m.ProjectTransferPanel })))
+const AccessManagerPanel = lazyPanel(() => import('@/components/AccessManagerPanel').then(m => ({ default: m.AccessManagerPanel })))
 
 export function ProjectSelector() {
   const [projects, setProjects] = useState<Project[]>([])

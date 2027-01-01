@@ -179,11 +179,20 @@ async def test_older_desktop_backup_bridge(db, project, populated, tmp_path):
     url = make_url(os.environ['TEST_DATABASE_URL'])
     repo = Path(__file__).resolve().parents[2]
     # A worktree may share an existing development installation's bundled tools.
-    pg = Path(os.environ.get('TEST_PG_BIN', str(repo / 'desktop/runtime/postgres/bin')))
-    assert (pg / 'pg_dump.exe').is_file(), 'Set TEST_PG_BIN to the bundled PostgreSQL bin directory'
+    import shutil
+    def pg_tool(name):
+        binary = name + '.exe' if os.name == 'nt' else name
+        if 'TEST_PG_BIN' in os.environ:
+            path = Path(os.environ['TEST_PG_BIN']) / binary
+        else:
+            path = repo / 'desktop/runtime/postgres/bin' / binary
+            if not path.is_file() and (installed := shutil.which(binary)):
+                path = Path(installed)
+        assert path.is_file(), f'Set TEST_PG_BIN to the directory containing {binary}'
+        return str(path)
     dump = tmp_path / 'database.dump'
     env = {**os.environ, 'PGPASSWORD': url.password or ''}
-    result = subprocess.run([str(pg / 'pg_dump.exe'), '-h', url.host, '-p', str(url.port or 5432), '-U', url.username,
+    result = subprocess.run([pg_tool('pg_dump'), '-h', url.host, '-p', str(url.port or 5432), '-U', url.username,
         '-d', url.database, '--format=custom', '--no-owner', '--no-acl', '--file', str(dump)], env=env, capture_output=True, timeout=60)
     assert result.returncode == 0, result.stderr.decode(errors='replace')
     data = await svc.capture(db, project.id)
@@ -196,7 +205,7 @@ async def test_older_desktop_backup_bridge(db, project, populated, tmp_path):
     output = tmp_path / 'exported'
     env['PROSOTA_TRANSFER_ADMIN_URL'] = url.set(database='postgres').render_as_string(hide_password=False)
     result = subprocess.run([sys.executable, str(repo / 'backend/scripts/export_desktop_project.py'), '--backup', str(backup),
-        '--project', project.name, '--output', str(output), '--pg-restore', str(pg / 'pg_restore.exe')], env=env, capture_output=True, timeout=90)
+        '--project', project.name, '--output', str(output), '--pg-restore', pg_tool('pg_restore')], env=env, capture_output=True, timeout=90)
     assert result.returncode == 0, result.stderr.decode(errors='replace')
     package = json.loads((output / 'project.prosota.json').read_bytes())
     svc.validate(package)

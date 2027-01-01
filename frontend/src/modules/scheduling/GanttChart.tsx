@@ -3,6 +3,7 @@ import { useTheme } from '@/lib/ThemeContext'
 import { DEFAULT_GANTT_STYLE, FONT_FAMILY_CSS, wbsLevelColor, withAlpha, type GanttStyle } from '@/lib/ganttLayout'
 import { groupAssignmentsByActivityId } from '@/lib/resourceLabel'
 import { formatDateTime } from './dateTime'
+import { scheduleDateRange } from './scheduleDateRange'
 import { computeTimeMarks, DAY_WIDTH_BY_ZOOM, ZOOM_OPTIONS, type GanttZoom } from './ganttZoom'
 import { isMilestoneType, type Activity, type ActivityRelationship, type ResourceAssignment } from './types'
 
@@ -12,13 +13,8 @@ import { isMilestoneType, type Activity, type ActivityRelationship, type Resourc
 // string, rather than three separately-positioned labels that would need
 // their own collision/stacking logic.
 //
-// resourceAssignments accepts either the raw array (SchedulingPrintView.tsx's
-// own direct call, a lower-frequency print path) or a pre-grouped Map from
-// groupAssignmentsByActivityId (2026-07-15 — what this file's own render
-// loop below now builds once and reuses per bar, instead of this function
-// re-filtering the *entire* assignments list on every single bar/activity —
-// see resourceLabel.ts's own header on why that's a real O(activities ×
-// assignments) freeze on a generate-schedule-sized project).
+// Both the live Gantt and print view share the per-activity index.
+// Keep accepting raw arrays for individual labels.
 export function buildBarLabel(a: Activity, style: GanttStyle, resourceAssignments: ResourceAssignment[] | Map<string, ResourceAssignment[]>): string {
   const parts: string[] = []
   if (style.show_label_name) parts.push(a.task_name)
@@ -335,17 +331,8 @@ export const GanttChart = memo(forwardRef<GanttChartHandle, {
   }
 
   const { rangeStart, totalDays } = useMemo(() => {
-    const dates = activities
-      .flatMap(a => [parseDate(a.start), parseDate(a.finish), parseDate(a.bl_start), parseDate(a.bl_finish)])
-      .filter((d): d is Date => d !== null)
-
-    const today = new Date()
-    const min = dates.length ? new Date(Math.min(...dates.map(d => d.getTime()))) : today
-    const max = dates.length ? new Date(Math.max(...dates.map(d => d.getTime()))) : today
-    min.setDate(min.getDate() - 7)
-    max.setDate(max.getDate() + 7)
-
-    return { rangeStart: min, totalDays: Math.max(daysBetween(min, max), 42) }
+    const { autoStart, autoFinish } = scheduleDateRange(activities)
+    return { rangeStart: autoStart, totalDays: Math.max(daysBetween(autoStart, autoFinish), 42) }
   }, [activities])
 
   const timeMarks = useMemo(() => computeTimeMarks(rangeStart, totalDays, zoom), [rangeStart, totalDays, zoom])

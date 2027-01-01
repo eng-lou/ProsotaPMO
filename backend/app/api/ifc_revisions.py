@@ -1,6 +1,5 @@
 from __future__ import annotations
 import copy
-import hashlib
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
@@ -27,6 +26,7 @@ from app.models.cost_rate_line import CostRateLine
 from app.models.period import Period
 from app.models.resource_assignment import ResourceAssignment
 from app.services import object_storage, ifc_revision as svc
+from app.services.model3d_file import model_content_version
 
 router = APIRouter(prefix='/model3d-files', tags=['IFC revisions'])
 
@@ -91,7 +91,7 @@ def current(row, review):
 @router.get('/{file_id}/content-version')
 async def content_version(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(get_db_user)):
     row = await owned(db, file_id, user)
-    return {'version': hashlib.sha256(row.storage_filename.encode()).hexdigest()[:24]}
+    return {'version': model_content_version(row)}
 
 @router.get('/{file_id}/revisions')
 async def history(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(get_db_user)):

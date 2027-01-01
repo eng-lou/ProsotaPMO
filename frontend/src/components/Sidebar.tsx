@@ -7,7 +7,7 @@ import { loadHiddenNavPanels, saveHiddenNavPanels } from '@/lib/hiddenNavPanels'
 import { useProject } from '@/lib/ProjectContext'
 import { useTheme } from '@/lib/ThemeContext'
 import { useFeedbackUnread } from '@/lib/useFeedbackUnread'
-import { FeedbackPanel } from './FeedbackPanel'
+import { FeedbackPanel } from './DeferredFeedbackPanel'
 import { ProsotaLogo } from './ProsotaLogo'
 import { PlannerReleaseBadge } from './PlannerReleaseBadge'
 

@@ -452,11 +452,12 @@ async def list_code_history(db: AsyncSession, activity_id: uuid.UUID) -> list[Ac
     return list(result.scalars().all())
 
 
-async def get_activity(db: AsyncSession, activity_id: uuid.UUID) -> Activity:
+async def get_activity(db: AsyncSession, activity_id: uuid.UUID, *, include_evm: bool = True) -> Activity:
     activity = await db.get(Activity, activity_id)
     if activity is None:
         raise HTTPException(status_code=404, detail="Activity not found")
-    await _attach_evm_fields(db, [activity])
+    if include_evm:
+        await _attach_evm_fields(db, [activity])
     return activity
 
 
@@ -553,6 +554,12 @@ def _apply_status_change(activity: Activity, target: ActivityStatus, now: dateti
     activity.status = target
 
 
+def _finish_variance_days(activity: Activity) -> int | None:
+    if activity.finish is None or activity.bl_finish is None:
+        return None
+    return (activity.finish - activity.bl_finish).days
+
+
 def _apply_computed_fields(activity: Activity) -> None:
     """Recompute the fields that are never accepted directly from clients.
 
@@ -567,11 +574,7 @@ def _apply_computed_fields(activity: Activity) -> None:
     moments later for real CPM participants — wbs_summary rows genuinely keep
     them null, they're outside the CPM network.
     """
-    activity.variance_days = (
-        (activity.finish - activity.bl_finish).days
-        if activity.finish is not None and activity.bl_finish is not None
-        else None
-    )
+    activity.variance_days = _finish_variance_days(activity)
     activity.total_float_hours = None
     activity.free_float_hours = None
     activity.is_critical = None
@@ -748,7 +751,7 @@ async def _recompute_hierarchy(db: AsyncSession, schedule_period_id: uuid.UUID) 
         baseline_finishes = [k.bl_finish for k in kids if k.bl_finish is not None]
         node.bl_start = min(baseline_starts) if baseline_starts else None
         node.bl_finish = max(baseline_finishes) if baseline_finishes else None
-        node.variance_days = (node.finish - node.bl_finish).days if node.finish and node.bl_finish else None
+        node.variance_days = _finish_variance_days(node)
 
         if node.start is not None and node.finish is not None and calendar_lookup is not None:
             calendar = calendar_lookup.resolve(node)
@@ -939,8 +942,12 @@ async def create_activity(db: AsyncSession, data: ActivityCreate) -> Activity:
 async def update_activity(
     db: AsyncSession, activity_id: uuid.UUID, data: ActivityUpdate
 ) -> Activity:
-    activity = await get_activity(db, activity_id)
+    # Every successful path attaches EVM to the final state. Skip the
+    # duplicate calendar, baseline and cost lookups before the edit.
+    activity = await get_activity(db, activity_id, include_evm=False)
     await _require_live_schedule_period(db, activity.schedule_period_id)
+    if activity.is_archive_container:
+        raise HTTPException(status_code=422, detail="The Archived container can't be edited directly")
 
     updates = data.model_dump(exclude_unset=True)
     old_code = activity.code
@@ -956,6 +963,9 @@ async def update_activity(
         if "commentary" in changed and activity.p6_data:
             activity.p6_data = {k: v for k, v in activity.p6_data.items() if k != "Notes"}
         if changed:
+            # Refresh local variance without clearing float and critical
+            # flags. Those fields would require a full CPM pass to restore.
+            activity.variance_days = _finish_variance_days(activity)
             await db.commit()
             await db.refresh(activity)
         await _attach_evm_fields(db, [activity])
@@ -1062,9 +1072,6 @@ async def update_activity(
         target_finish = updates.pop("finish")
         if target_finish is not None:
             updates["duration_hours"] = await scheduling_cpm.compute_duration_for_finish(db, activity, target_finish)
-
-    if activity.is_archive_container:
-        raise HTTPException(status_code=422, detail="The Archived container can't be edited directly")
 
     if "parent_id" in updates and updates["parent_id"] is not None:
         result = await db.execute(select(Activity).where(Activity.schedule_period_id == activity.schedule_period_id))

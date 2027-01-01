@@ -31,6 +31,8 @@ class Model3DFileResponse(BaseModel):
     kind: Model3DKind
     source_up_axis: UpAxis
     size_bytes: int
+    # Opaque cache token at list time, also available via /content-version.
+    content_version: str | None = None
     created_at: datetime
     updated_at: datetime
     # Nullable at the DB layer (a fresh import has never had anything

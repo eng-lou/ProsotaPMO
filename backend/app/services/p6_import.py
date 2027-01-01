@@ -32,7 +32,7 @@ from app.services.activity import (
     _recompute_hierarchy,
 )
 from app.services.p6_excel_progress import ParsedProgressRow
-from app.services.p6_import_parse import ParsedActivity, ParsedP6Schedule, ParsedResource, ParsedWbs
+from app.services.p6_import_parse import ParsedActivity, ParsedP6Schedule, ParsedRelationship, ParsedResource, ParsedWbs
 from app.services.scheduling_cpm import _find_cycle
 
 _P6_ACTIVITY_ID_UDF_NAME = "P6 Activity ID"
@@ -96,6 +96,42 @@ _P6_DAY_TO_WORKS_FIELD = {
     1: "works_sunday", 2: "works_monday", 3: "works_tuesday", 4: "works_wednesday",
     5: "works_thursday", 6: "works_friday", 7: "works_saturday",
 }
+
+
+def _cycle_closing_pairs(
+    edges: list[tuple[uuid.UUID, uuid.UUID]],
+) -> set[tuple[uuid.UUID, uuid.UUID]]:
+    """Preserve P6 file order when skipping relationships that close a loop."""
+    # Valid exports need one graph check. Rebuilding the entire graph for
+    # every incoming link made the normal import path quadratic.
+    if not _find_cycle(edges, {node for edge in edges for node in edge}):
+        return set()
+
+    # For a cyclic export, accept links in source order. A new link is
+    # unsafe exactly when its successor already reaches its predecessor.
+    # A rejected pair can never become valid as accepted links accumulate.
+    # Different relationship types still get their own database rows.
+    accepted: dict[uuid.UUID, list[uuid.UUID]] = {}
+    targets: set[uuid.UUID] = set()
+    rejected: set[tuple[uuid.UUID, uuid.UUID]] = set()
+    for pred, succ in dict.fromkeys(edges):
+        if pred == succ:
+            rejected.add((pred, succ))
+            continue
+        pending = [succ] if pred in targets and succ in accepted else []
+        seen: set[uuid.UUID] = set()
+        while pending:
+            node = pending.pop()
+            if node == pred:
+                rejected.add((pred, succ))
+                break
+            if node not in seen:
+                seen.add(node)
+                pending.extend(accepted.get(node, ()))
+        else:
+            accepted.setdefault(pred, []).append(succ)
+            targets.add(succ)
+    return rejected
 
 
 async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6Schedule) -> P6ImportSummary:
@@ -168,7 +204,9 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
     if explicit_default_object_id is not None:
         default_calendar_assigned = False
     explicit_default_calendar: Calendar | None = None
+    hours_by_calendar: dict[str, Decimal] = {}
     for pc in parsed.calendars:
+        hours_by_calendar.setdefault(pc.object_id, _net_hours_per_day(pc.day_start, pc.day_end, pc.breaks))
         existing = next((c for c in existing_calendars if calendar_matches(c, pc)), None)
         if existing is not None:
             calendar_real_id_by_object_id[pc.object_id] = existing.id
@@ -218,10 +256,19 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
         default_hours_per_day = _net_hours_per_day(default_pc.day_start, default_pc.day_end, default_pc.breaks) or Decimal(8)
 
     # --- Resources: reuse only matching name, type, rate and calendar ---
-    existing_resources_result = await db.execute(select(Resource).where(Resource.project_id == project_id))
-    existing_resources = list(existing_resources_result.scalars().all())
+    existing_resources = await db.execute(
+        select(Resource.id, Resource.name, Resource.resource_type, Resource.rate, Resource.calendar_id)
+        .where(Resource.project_id == project_id)
+    )
+    # Preserve the first exact match and keep distinct incoming resource IDs
+    # separate even when their source names and rates coincide.
+    existing_by_key = {}
+    for row in existing_resources:
+        existing_by_key.setdefault((row.name, row.resource_type, row.rate, row.calendar_id), row.id)
     resource_real_id_by_object_id: dict[str, uuid.UUID] = {}
+    resource_by_object_id: dict[str, ParsedResource] = {}
     for pr in parsed.resources:
+        resource_by_object_id.setdefault(pr.object_id, pr)
         rate = pr.rate_per_unit or Decimal(0)
         # P6 prices labour/equipment per hour; Prosota prices them per day —
         # inverse of p6_export.py's own day-rate -> hourly conversion.
@@ -230,10 +277,9 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
         if pr.is_hourly:
             rate = rate * default_hours_per_day
         resource_calendar_id = calendar_real_id_by_object_id.get(pr.calendar_object_id) if pr.calendar_object_id else None
-        existing = next((r for r in existing_resources if r.name == pr.name and r.resource_type == pr.resource_type
-                         and r.rate == rate.quantize(Decimal(".01")) and r.calendar_id == resource_calendar_id), None)
-        if existing is not None:
-            resource_real_id_by_object_id[pr.object_id] = existing.id
+        key = (pr.name, pr.resource_type, rate.quantize(Decimal(".01")), resource_calendar_id)
+        if key in existing_by_key:
+            resource_real_id_by_object_id[pr.object_id] = existing_by_key[key]
             continue
         resource = Resource(
             id=uuid.uuid4(), project_id=project_id, resource_type=pr.resource_type, name=pr.name,
@@ -469,9 +515,7 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
             sort_order=activity_sort_counter,
             duration_hours=duration_hours,
             duration_days=(duration_hours / (
-                next((_net_hours_per_day(c.day_start, c.day_end, c.breaks)
-                      for c in parsed.calendars if c.object_id == pa.calendar_object_id),
-                     default_hours_per_day) or default_hours_per_day
+                hours_by_calendar.get(pa.calendar_object_id) or default_hours_per_day
             )).quantize(Decimal("0.01")),
             pct_complete=pa.pct_complete,
             p6_data=pa.source_fields,
@@ -553,8 +597,14 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
     def resolve_activity(object_id: str) -> uuid.UUID | None:
         return activity_real_id_by_object_id.get(object_id) or wbs_real_id_by_object_id.get(object_id)
 
-    edges: list[tuple[uuid.UUID, uuid.UUID]] = []
-    relationship_edges: list[tuple[uuid.UUID, uuid.UUID, ParsedActivity | None]] = []
+    resolved = [
+        (resolve_activity(rel.predecessor_object_id), resolve_activity(rel.successor_object_id), rel)
+        for rel in parsed.relationships
+    ]
+    cyclic_pairs = _cycle_closing_pairs([
+        (pred, succ) for pred, succ, _ in resolved if pred is not None and succ is not None
+    ])
+    relationship_edges: list[tuple[uuid.UUID, uuid.UUID, ParsedRelationship]] = []
     # Prosota allows only one relationship row per ordered (predecessor,
     # successor, relationship_type) triple (uq_activity_relationship_pair) — a
     # real external P6 file can legitimately list the exact same triple twice
@@ -567,9 +617,7 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
     # data, not a duplicate, and is now allowed through (see
     # uq_activity_relationship_pair's own migration/model comment).
     seen_triples: set[tuple[uuid.UUID, uuid.UUID, str]] = set()
-    for rel in parsed.relationships:
-        predecessor_id = resolve_activity(rel.predecessor_object_id)
-        successor_id = resolve_activity(rel.successor_object_id)
+    for predecessor_id, successor_id, rel in resolved:
         if predecessor_id is None or successor_id is None:
             skipped.append("A relationship referenced an activity that wasn't imported — skipped.")
             continue
@@ -578,12 +626,9 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
             skipped.append("Duplicate relationship between the same two activities (same type) — skipped (only one is kept).")
             continue
         seen_triples.add(triple)
-        candidate_edges = edges + [(predecessor_id, successor_id)]
-        node_ids = {n for edge in candidate_edges for n in edge}
-        if _find_cycle(candidate_edges, node_ids):
+        if (predecessor_id, successor_id) in cyclic_pairs:
             skipped.append(f"A relationship between \"{rel.predecessor_object_id}\" and \"{rel.successor_object_id}\" would create a circular dependency — skipped.")
             continue
-        edges = candidate_edges
         relationship_edges.append((predecessor_id, successor_id, rel))
 
     relationship_count = 0
@@ -610,7 +655,7 @@ async def import_pmxml(db: AsyncSession, project_id: uuid.UUID, parsed: ParsedP6
             skipped.append("A resource assignment referenced an activity or resource that wasn't imported — skipped.")
             continue
         pa = activity_by_object_id.get(asg.activity_object_id)
-        parsed_resource = next((r for r in parsed.resources if r.object_id == asg.resource_object_id), None)
+        parsed_resource = resource_by_object_id.get(asg.resource_object_id)
         if parsed_resource is not None and parsed_resource.resource_type == "material":
             db.add(ResourceAssignment(id=uuid.uuid4(), activity_id=activity_id, resource_id=resource_id, quantity=asg.planned_units, p6_data=asg.source_fields))
         else:

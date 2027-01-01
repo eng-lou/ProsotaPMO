@@ -4,6 +4,7 @@ import uuid
 from collections import defaultdict, deque
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_CEILING, Decimal
+from graphlib import CycleError, TopologicalSorter
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -562,64 +563,24 @@ async def get_project_finish(db: AsyncSession, schedule_period_id: uuid.UUID) ->
 
 
 def _find_cycle(edges: list[tuple[uuid.UUID, uuid.UUID]], node_ids: set[uuid.UUID]) -> bool:
-    """DFS three-colour cycle check over predecessor->successor edges."""
-    graph: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
-    for pred, succ in edges:
-        graph[pred].append(succ)
-
-    WHITE, GRAY, BLACK = 0, 1, 2
-    colour = {n: WHITE for n in node_ids}
-
-    def visit(node: uuid.UUID) -> bool:
-        colour[node] = GRAY
-        for nxt in graph.get(node, []):
-            if colour.get(nxt, WHITE) == GRAY:
-                return True
-            if colour.get(nxt, WHITE) == WHITE and visit(nxt):
-                return True
-        colour[node] = BLACK
-        return False
-
-    return any(colour[n] == WHITE and visit(n) for n in node_ids)
+    return _find_cycle_path(edges, node_ids) is not None
 
 
-# Same DFS as _find_cycle above, but returns the actual loop (as a list of
-# node ids, first==last) instead of a bare bool (2026-07-21, per Maro — a
-# real "circular dependency" rejection against a real, large generated
-# schedule with no way to tell which of its ~200 relationships were
-# actually involved). schedule_bulk_generate.py's own per-edge validation
-# loop still calls _find_cycle for the bool fast-path on every candidate
-# edge (unchanged, still O(1) extra work per edge) — this only ever runs
-# once, after that check has already found a cycle, purely to turn "which
-# edge" into an answer instead of a guess.
 def _find_cycle_path(edges: list[tuple[uuid.UUID, uuid.UUID]], node_ids: set[uuid.UUID]) -> list[uuid.UUID] | None:
-    graph: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    """Find a closed predecessor-to-successor loop without recursing per activity.
+
+    TopologicalSorter.prepare uses iterative DFS and reports the loop in
+    CycleError.args[1]. Long chains are routine on imported programmes.
+    """
+    graph = TopologicalSorter()
+    for node in node_ids:
+        graph.add(node)
     for pred, succ in edges:
-        graph[pred].append(succ)
-
-    WHITE, GRAY, BLACK = 0, 1, 2
-    colour = {n: WHITE for n in node_ids}
-    stack: list[uuid.UUID] = []
-
-    def visit(node: uuid.UUID) -> list[uuid.UUID] | None:
-        colour[node] = GRAY
-        stack.append(node)
-        for nxt in graph.get(node, []):
-            if colour.get(nxt, WHITE) == GRAY:
-                return stack[stack.index(nxt):] + [nxt]
-            if colour.get(nxt, WHITE) == WHITE:
-                found = visit(nxt)
-                if found is not None:
-                    return found
-        colour[node] = BLACK
-        stack.pop()
-        return None
-
-    for n in node_ids:
-        if colour[n] == WHITE:
-            found = visit(n)
-            if found is not None:
-                return found
+        graph.add(succ, pred)
+    try:
+        graph.prepare()
+    except CycleError as error:
+        return error.args[1]
     return None
 
 
@@ -629,11 +590,11 @@ async def would_create_cycle(
     """Full multi-hop check used at relationship-creation time — Phase 3 only rejected
     the direct reverse of an existing link; this catches longer cycles (A->B->C->A)."""
     result = await db.execute(
-        select(ActivityRelationship)
+        select(ActivityRelationship.predecessor_id, ActivityRelationship.successor_id)
         .join(Activity, Activity.id == ActivityRelationship.predecessor_id)
         .where(Activity.schedule_period_id == schedule_period_id)
     )
-    edges = [(r.predecessor_id, r.successor_id) for r in result.scalars().all()]
+    edges = [(pred, succ) for pred, succ in result]
     edges.append((predecessor_id, successor_id))
     node_ids = {n for edge in edges for n in edge}
     return _find_cycle(edges, node_ids)
@@ -658,12 +619,11 @@ def _topological_order(activities: list[Activity], edges: list[tuple[uuid.UUID, 
             if in_degree[nxt] == 0:
                 queue.append(nxt)
 
-    # A leftover cycle (shouldn't happen — would_create_cycle blocks it at the source)
-    # is handled defensively: append whatever wasn't reached so recompute still runs
-    # for the rest of the network instead of silently dropping activities.
+    # Kahn's algorithm visits every participant exactly once for an acyclic
+    # schedule. Reject a loop before touching dates or float, without a
+    # separate DFS over the same edges on every CPM recalculation.
     if len(ordered) != len(activities):
-        seen = {a.id for a in ordered}
-        ordered.extend(a for a in activities if a.id not in seen)
+        raise HTTPException(status_code=422, detail="Schedule logic contains a circular dependency")
     return ordered
 
 
@@ -995,13 +955,8 @@ def calculate_schedule(
     Callers supply non-empty CPM participants and relationships within that set.
     Saved schedules and isolated calculations use exactly the same pass.
     """
-    participant_ids = {a.id for a in participants}
     edges = [(r.predecessor_id, r.successor_id) for r in relationships]
-
-    if _find_cycle(edges, participant_ids):
-        # Shouldn't happen — would_create_cycle blocks this at relationship-creation
-        # time — but don't leave the period's dates/float silently stale if it does.
-        raise HTTPException(status_code=422, detail="Schedule logic contains a circular dependency")
+    order = _topological_order(participants, edges)
 
     predecessors_of: dict[uuid.UUID, list[ActivityRelationship]] = defaultdict(list)
     successors_of: dict[uuid.UUID, list[ActivityRelationship]] = defaultdict(list)
@@ -1009,7 +964,6 @@ def calculate_schedule(
         predecessors_of[r.successor_id].append(r)
         successors_of[r.predecessor_id].append(r)
 
-    order = _topological_order(participants, edges)
     by_id = {a.id: a for a in participants}
 
     anchor_date = data_date_for_period(period)

@@ -4,10 +4,13 @@ import { FONT_FAMILY_CSS } from '@/lib/ganttLayout'
 import type { ResourceSpread } from '@/lib/resourceAssignmentSpread'
 import { buildCalendarLookup } from './durationDisplay'
 import { RESOURCE_CHART_Y_AXIS_WIDTH, type ResourcesLayoutPrefs } from './resourcesLayout'
-import { computeUsageProfileSeries, type AssignmentRow } from './useResourcesTabData'
+import { computeUsageProfileSeries, type AssignmentRow, type UsageProfileSeries } from './useResourcesTabData'
 import type { ActualsHistoryItem, Calendar, Resource } from './types'
 
 interface Props {
+  // Scheduling already calculates these figures for Resource Tracking
+  // with the same resource selection, unit, range and data date.
+  trackingFigures?: UsageProfileSeries
   showOverallocation: boolean
   onOverallocationChange: (enabled: boolean) => void
   periodWidth: number
@@ -97,7 +100,7 @@ export function budgetBarBackground(budget: number, limit: number): string {
 // of its own props changed. Safe as a pure bail-out.
 function ResourceUsageProfileWidgetImpl({
   calendars, trackedResources, assignmentsByResource, buckets, spreadByResource, loading, layoutPrefs, unit,
-  selectedResourceIds, onToggleResourceSelected, selectedActivityIds, dataDate, actualsHistory,
+  selectedResourceIds, onToggleResourceSelected, selectedActivityIds, dataDate, actualsHistory, trackingFigures,
   leftPaneWidth, series, onSeriesChange, showOverallocation, onOverallocationChange, periodWidth: PERIOD_COL_WIDTH,
 }: Props) {
   const calendarLookup = useMemo(() => buildCalendarLookup(calendars), [calendars])
@@ -286,11 +289,11 @@ function ResourceUsageProfileWidgetImpl({
   // computeUsageProfileSeries' own header for exactly how Actual/EV are
   // derived from actualsHistory.
   const { budgetValues, actualValues, evValues, limitValue, estimatedPhasing } = useMemo(
-    () => computeUsageProfileSeries(
+    () => trackingFigures && !selectedActivityIds.size ? trackingFigures : computeUsageProfileSeries(
       trackedResources, assignmentsByResource, buckets, spreadByResource, selectedActivityIds, unit,
       resolvedDataDate, actualsHistory,
     ),
-    [trackedResources, assignmentsByResource, buckets, spreadByResource, selectedActivityIds, unit, resolvedDataDate, actualsHistory]
+    [trackingFigures, trackedResources, assignmentsByResource, buckets, spreadByResource, selectedActivityIds, unit, resolvedDataDate, actualsHistory]
   )
 
   const maxValue = Math.max(

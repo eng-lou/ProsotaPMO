@@ -50,8 +50,10 @@ def _schema():
 async def _truncate():
     yield
     async with _Session() as session:
-        for table in reversed(Base.metadata.sorted_tables):
-            await session.execute(text(f'TRUNCATE TABLE "{table.name}" CASCADE'))
+        # Truncate in one PostgreSQL statement. One CASCADE per table used to
+        # empty the same child tables repeatedly for every test in the suite.
+        tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+        await session.execute(text(f"TRUNCATE TABLE {tables} CASCADE"))
         await session.commit()
 
 

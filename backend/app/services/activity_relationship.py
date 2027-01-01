@@ -116,10 +116,10 @@ async def create_relationship(
     # multi-hop check) plus any longer cycle (A->B->C->A) — the latter is what Phase 5's
     # CPM engine needs a cycle-free graph for, per docs/SCHEDULING_MODULE_PLAN.md Phase 3.
     reverse = await db.execute(
-        select(ActivityRelationship).where(
+        select(ActivityRelationship.id).where(
             ActivityRelationship.predecessor_id == data.successor_id,
             ActivityRelationship.successor_id == data.predecessor_id,
-        )
+        ).limit(1)
     )
     if reverse.scalar_one_or_none() is not None:
         raise HTTPException(
@@ -150,6 +150,14 @@ async def update_relationship(
     if "relationship_type" in updates and updates["relationship_type"] is not None:
         successor = await _get_activity_in_period(db, rel.successor_id)
         _validate_relationship_type_for_milestone(successor, updates["relationship_type"])
+        if updates["relationship_type"] != rel.relationship_type:
+            existing = await db.scalar(select(ActivityRelationship.id).where(
+                ActivityRelationship.predecessor_id == rel.predecessor_id,
+                ActivityRelationship.successor_id == rel.successor_id,
+                ActivityRelationship.relationship_type == updates["relationship_type"],
+            ))
+            if existing is not None:
+                raise HTTPException(status_code=422, detail=f"A {updates['relationship_type']} relationship already exists between these two activities")
     for field, value in updates.items():
         setattr(rel, field, value)
     await db.commit()

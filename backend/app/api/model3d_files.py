@@ -7,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.core.auth import get_db_user
 from app.models.model3d_file import Model3DFile
 from app.models.project import Project
+from app.services.clash_access import owned_project
 from app.services.ifc_conversion import prepare_ifc4
 from pydantic import BaseModel
 from app.services import ifc_planning_import
@@ -64,7 +65,9 @@ async def ifc4_export_source(file_id: uuid.UUID, db: AsyncSession = Depends(get_
 async def list_files(
     project_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_db_user),
 ) -> list:
+    await owned_project(db, project_id, user)
     return await svc.list_files(db, project_id)
 
 
@@ -83,7 +86,9 @@ async def presign_upload(payload: PresignedUploadRequest) -> PresignedUpload:
 async def create_file(
     payload: Model3DFileCreate,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_db_user),
 ):
+    await owned_project(db, payload.project_id, user)
     return await svc.create_file(
         db, payload.project_id, payload.name, payload.kind, payload.source_up_axis,
         payload.storage_key, payload.keep_raw_animation,
@@ -94,16 +99,18 @@ async def create_file(
 async def download_file(
     file_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_db_user),
 ) -> RedirectResponse:
-    return await svc.get_download(db, file_id)
+    return await svc.get_download(db, file_id, user)
 
 
 @router.delete("/{file_id}", status_code=204)
 async def delete_file(
     file_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_db_user),
 ) -> Response:
-    await svc.delete_file(db, file_id)
+    await svc.delete_file(db, file_id, user)
     return Response(status_code=204)
 
 
@@ -116,5 +123,6 @@ async def update_unloaded_elements(
     file_id: uuid.UUID,
     payload: Model3DFileUnloadedElementsUpdate,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_db_user),
 ):
-    return await svc.update_unloaded_elements(db, file_id, payload.unloaded_elements)
+    return await svc.update_unloaded_elements(db, file_id, payload.unloaded_elements, user)

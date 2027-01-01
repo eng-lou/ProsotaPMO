@@ -50,6 +50,11 @@ function daysBetween(a: Date, b: Date): number {
   return (b.getTime() - a.getTime()) / 86_400_000
 }
 
+// Shared by Gantt and Resources. Creating a formatter per tick is
+// particularly expensive at daily zoom across a multi-year programme.
+const dayLabel = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' })
+const monthLabel = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' })
+
 // Header tick marks for the current zoom — day: every day; week: every
 // Monday (the original behaviour); month: the 1st of each month; quarter:
 // each quarter start; year: 1 Jan.
@@ -60,7 +65,7 @@ export function computeTimeMarks(rangeStart: Date, totalDays: number, zoom: Gant
     for (let i = 0; i <= totalDays; i++) {
       const d = new Date(rangeStart)
       d.setDate(d.getDate() + i)
-      marks.push({ offset: i, label: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) })
+      marks.push({ offset: i, label: dayLabel.format(d) })
     }
     return marks
   }
@@ -68,7 +73,7 @@ export function computeTimeMarks(rangeStart: Date, totalDays: number, zoom: Gant
   if (zoom === 'week') {
     const cursor = mondayOnOrBefore(rangeStart)
     while (daysBetween(rangeStart, cursor) < totalDays) {
-      marks.push({ offset: daysBetween(rangeStart, cursor), label: cursor.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) })
+      marks.push({ offset: daysBetween(rangeStart, cursor), label: dayLabel.format(cursor) })
       cursor.setDate(cursor.getDate() + 7)
     }
     return marks
@@ -77,7 +82,7 @@ export function computeTimeMarks(rangeStart: Date, totalDays: number, zoom: Gant
   if (zoom === 'month') {
     const cursor = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1)
     while (daysBetween(rangeStart, cursor) < totalDays) {
-      marks.push({ offset: daysBetween(rangeStart, cursor), label: cursor.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) })
+      marks.push({ offset: daysBetween(rangeStart, cursor), label: monthLabel.format(cursor) })
       cursor.setMonth(cursor.getMonth() + 1)
     }
     return marks
@@ -116,7 +121,7 @@ export function computePeriodBuckets(rangeStart: Date, rangeEnd: Date, zoom: Gan
     while (cursor < rangeEnd) {
       const end = new Date(cursor)
       end.setDate(end.getDate() + 1)
-      buckets.push({ start: new Date(cursor), end, label: cursor.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) })
+      buckets.push({ start: new Date(cursor), end, label: dayLabel.format(cursor) })
       cursor.setDate(cursor.getDate() + 1)
     }
     return buckets
@@ -127,7 +132,7 @@ export function computePeriodBuckets(rangeStart: Date, rangeEnd: Date, zoom: Gan
     while (cursor < rangeEnd) {
       const end = new Date(cursor)
       end.setDate(end.getDate() + 7)
-      buckets.push({ start: new Date(cursor), end, label: cursor.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) })
+      buckets.push({ start: new Date(cursor), end, label: dayLabel.format(cursor) })
       cursor.setDate(cursor.getDate() + 7)
     }
     return buckets
@@ -138,7 +143,7 @@ export function computePeriodBuckets(rangeStart: Date, rangeEnd: Date, zoom: Gan
     while (cursor < rangeEnd) {
       const end = new Date(cursor)
       end.setMonth(end.getMonth() + 1)
-      buckets.push({ start: new Date(cursor), end, label: cursor.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) })
+      buckets.push({ start: new Date(cursor), end, label: monthLabel.format(cursor) })
       cursor.setMonth(cursor.getMonth() + 1)
     }
     return buckets

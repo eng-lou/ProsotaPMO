@@ -167,3 +167,77 @@ async def test_update_unloaded_elements_unknown_file_404s(client: AsyncClient, p
         f"/api/v1/model3d-files/{uuid.uuid4()}/unloaded-elements", json={"unloaded_elements": []},
     )
     assert resp.status_code == 404
+
+
+@pytest.mark.parametrize("missing", [True, False])
+async def test_rejected_replacement_preserves_saved_file(client, project, fake_object_storage, missing):
+    first = (await upload_file(client, fake_object_storage, str(project.id), content=b"original")).json()
+    bad_key = "model3d/failed.ifc"
+    if not missing:
+        fake_object_storage.objects[bad_key] = b""
+    response = await client.post("/api/v1/model3d-files/", json={
+        "project_id": str(project.id), "name": first["name"], "kind": "ifc",
+        "source_up_axis": "z", "storage_key": bad_key,
+    })
+    assert response.status_code == 400
+    saved = await client.get(f"/api/v1/model3d-files/{first['id']}/download")
+    assert fake_object_storage.read_url(saved.headers["location"]) == b"original"
+
+
+async def test_rollback_leaves_original_and_derived_files_intact(client, db, user, project, fake_object_storage, monkeypatch):
+    from app.services.ifc_conversion import converted_key
+
+    pid = str(project.id)
+    first = (await upload_file(client, fake_object_storage, pid, content=b"original")).json()
+    cache = converted_key(uuid.UUID(first['id']))
+    fake_object_storage.objects[cache] = b"derived"
+
+    async def fail_commit():
+        raise RuntimeError("simulated write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, 'commit', fail_commit)
+        with pytest.raises(RuntimeError, match="simulated write failure"):
+            await upload_file(client, fake_object_storage, pid, content=b"replacement")
+    await db.rollback()
+    await db.refresh(user)
+    saved = await client.get(f"/api/v1/model3d-files/{first['id']}/download")
+    assert fake_object_storage.read_url(saved.headers["location"]) == b"original"
+    assert fake_object_storage.objects[cache] == b"derived"
+
+
+async def test_retry_keeps_id_and_list_returns_current_content_version(client, project, fake_object_storage):
+    pid = str(project.id)
+    first = (await upload_file(client, fake_object_storage, pid)).json()
+    key, = fake_object_storage.objects
+    again = await client.post("/api/v1/model3d-files/", json={
+        "project_id": pid, "name": first["name"], "kind": "ifc", "source_up_axis": "z", "storage_key": key,
+    })
+    assert again.json()['id'] == first['id']
+    assert key in fake_object_storage.objects
+    await upload_file(client, fake_object_storage, pid, name='crane.glb', kind='mesh')
+    listing = await client.get("/api/v1/model3d-files/", params={"project_id": pid})
+    assert len(listing.json()) == 2
+    for row in listing.json():
+        version = await client.get(f"/api/v1/model3d-files/{row['id']}/content-version")
+        assert row["content_version"] == version.json()['version']
+        assert len(row["content_version"]) == 24
+        assert "storage_filename" not in row and "ifc_revisions" not in row
+
+
+async def test_model_operations_follow_project_ownership(client, project, fake_object_storage, other_user, monkeypatch):
+    from app.core.auth import get_db_user
+    from app.main import app
+    pid = str(project.id)
+    original = (await upload_file(client, fake_object_storage, pid)).json()
+    url = f"/api/v1/model3d-files/{original['id']}"
+
+    async def switch_account():
+        return other_user
+
+    monkeypatch.setitem(app.dependency_overrides, get_db_user, switch_account)
+    assert (await client.get("/api/v1/model3d-files/", params={"project_id": pid})).status_code == 404
+    assert (await client.get(url + "/download")).status_code == 404
+    assert (await client.patch(url + "/unloaded-elements", json={"unloaded_elements": []})).status_code == 404
+    assert (await client.delete(url)).status_code == 404
+    assert (await upload_file(client, fake_object_storage, pid)).status_code == 404

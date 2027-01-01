@@ -62,8 +62,8 @@ import { parseElementKey, resolveActivityLinksToIsolationTargets, resolveElement
 import { LinkedActivitiesWidget } from './LinkedActivitiesWidget'
 import { assignAnimationProfile, createModelElementLink, createModelElementLinksBulk, deleteModelElementLink, listModelElementLinks, type ModelElementLink, type ModelElementLinkSourceKind } from './modelElementLinks'
 import {
-  deleteModel3DFile, downloadModel3DFile, listModel3DFiles, pruneModel3DFileCache, updateUnloadedElements, uploadModel3DFile,
-  type Model3DKind, type UnloadedElementInfo,
+  deleteModel3DFile, downloadSavedModels, listModel3DFiles, updateUnloadedElements, uploadModel3DFile,
+  type UnloadedElementInfo,
 } from './model3dFiles'
 import { createSectionBox, deleteSectionBox, listSectionBoxes, updateSectionBox, type SectionBox, type SectionBoxBounds, type SectionBoxRotation, type SiteSectionBox } from './sectionBoxes'
 import { computeLocalBoundsForObject, computeLocalBoundsForObjects } from './sectionBoxGeometry'
@@ -440,7 +440,7 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   // another refresh, but an identical period must not fetch everything twice.
   useEffect(() => {
     if (!active) return
-    refetchPeriod()
+    refetchPeriod(true) // Share the initial in-flight context read on first activation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProject?.id, active])
 
@@ -3045,10 +3045,12 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   // the browser actually fires the event, not whatever it happened to close
   // over at mount time.
   const sceneObjectsRef = useRef(sceneObjects)
+  // A replacement stays off-scene until the server confirms it.
+  const pendingIfcSave = useRef<{ id: string; unloaded: boolean } | null>(null)
   useEffect(() => { sceneObjectsRef.current = sceneObjects })
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (sceneObjectsRef.current.some(o => o.fileId === null)) {
+      if (pendingIfcSave.current || sceneObjectsRef.current.some(o => o.fileId === null)) {
         e.preventDefault()
         e.returnValue = ''
       }
@@ -4142,6 +4144,9 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   // real fix, only repeat noise for the same still-broken one.
   const brokenModelObjectIdsRef = useRef<Set<string>>(new Set())
   const [importing, setImporting] = useState(false)
+  // A same-name replacement must see the saved handle before deciding
+  // whether the new file can safely be previewed ahead of its upload.
+  const [restoringModels, setRestoringModels] = useState(true)
   const [geometryPhase, setGeometryPhase] = useState('')
   // "Show a percentage save" (2026-07-28, per Maro) — a real byte-count
   // percentage per in-flight upload (persistModelFile's own onProgress
@@ -4194,43 +4199,38 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []).filter(file=>file.name.toLowerCase().endsWith('.ifc'))
     e.target.value = ''
-    for(const file of files)importQueueRef.current=importQueueRef.current.then(()=>handleImportIfc(file,defaultSourceUpAxis('ifc'),file.name))
+    const session = restoreSessionRef.current
+    for (const file of files) {
+      importQueueRef.current = importQueueRef.current.then(() => {
+        if (session && !session.signal.aborted) return handleImportIfc(file, defaultSourceUpAxis('ifc'), file.name)
+      })
+    }
   }
 
-  // Uploads a freshly-imported file to the backend so it survives a hard
-  // refresh (2026-07-09, per Maro: "keep the models and associated data
-  // similar to the persistent data in Schedule. so i dont have to repeat my
-  // actions import again"). Used to be fire-and-forget relative to the
-  // import itself — the model is usable in the viewport the instant it's
-  // parsed locally, well before this finishes — but that's exactly what
-  // let large IFC files (100MB+) sit fully loaded and seemingly fine for
-  // as long as the tab stayed open, while genuinely never landing server-
-  // side (2026-07-28, per Maro, after confirmed data loss: 4 of 5 Hospital
-  // IFC files were never actually saved, confirmed via a direct DB check,
-  // despite all 5 being fully visible/usable in the live scene). Callers
-  // now await this (via enqueueUpload) before considering an import done,
-  // so "Importing…" stays visible for the whole real upload, not just the
-  // parse. Checks the object is still loaded once the upload resolves
-  // before recording its fileId — if it was unloaded in the meantime, the
-  // upload only just landed a copy nobody wants, so it's deleted right back
-  // off per Maro's explicit "if i unload, i expect the data not to persist"
-  // — the alternative (blocking unload on any in-flight upload) would make
-  // unload feel laggy for no real benefit.
+  // Explicit unload is the only reason to delete an upload that just landed.
+  // A project switch or a delayed React commit can also hide a scene object.
   const persistModelFile = async (
-    id: string, file: File, kind: Model3DKind, sourceUpAxis: UpAxis, name: string, keepRawAnimation = false,
+    id: string, file: File, sourceUpAxis: UpAxis, name: string,
+    signal: AbortSignal, replaceAfterSave?: (savedId: string) => Promise<void>,
   ) => {
-    if (!selectedProject) return
+    if (!selectedProject || signal.aborted) return
+    const pending = { id, unloaded: false }
+    pendingIfcSave.current = pending
     setUploadProgress(prev => new Map(prev).set(id, { name, percent: 0 }))
     try {
-      const saved = await uploadModel3DFile(selectedProject.id, name, kind, sourceUpAxis, file, percent => {
-        setUploadProgress(prev => new Map(prev).set(id, { name, percent }))
-      }, keepRawAnimation)
-      const stillLoaded = sceneObjectsRef.current.some(o => o.id === id)
-      setSceneObjects(prev => prev.map(o => o.id === id ? { ...o, fileId: saved.id } : o))
-      if (!stillLoaded) deleteModel3DFile(saved.id).catch(() => {})
-      if (stillLoaded && kind === 'ifc' && period && costPeriod) {
+      const saved = await uploadModel3DFile(selectedProject.id, name, 'ifc', sourceUpAxis, file, percent => {
+        if (!signal.aborted) setUploadProgress(prev => new Map(prev).set(id, { name, percent }))
+      })
+      if (pending.unloaded) {
+        await deleteModel3DFile(saved.id).catch(() => addImportError(`Could not remove "${name}" from saved models.`))
+        return
+      }
+      if (signal.aborted) return
+      if (replaceAfterSave) await replaceAfterSave(saved.id)
+      else setSceneObjects(prev => prev.map(o => o.id === id ? { ...o, fileId: saved.id } : o))
+      if (!signal.aborted && period && costPeriod) {
         try {
-          if (await hasProsotaPlanning(file) && planningContextRef.current === planningContext) {
+          if (await hasProsotaPlanning(file) && !signal.aborted && planningContextRef.current === planningContext) {
             setPlanningImports(prev => [...prev, {fileId: saved.id, name}])
           }
         } catch { addImportError(`The model "${name}" was saved, but its embedded planning data could not be checked. Re-import to retry.`) }
@@ -4255,36 +4255,15 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
               ? `HTTP ${err.response.status}`
               : `Network error: ${err.message}`)
         : err instanceof Error ? err.message : 'Unknown error'
-      console.error('Failed to persist imported model — it will not survive a hard refresh', err)
-      addImportError(`"${file.name}" imported but failed to save to the server — it will NOT survive a refresh (${detail}). Try again, or check your connection.`)
+      if (signal.aborted) return
+      console.error('Failed to persist imported model', err)
+      addImportError(replaceAfterSave
+        ? `Could not confirm replacement of "${name}" (${detail}). Reload to check the saved version before retrying.`
+        : `"${file.name}" imported but failed to save to the server — it will NOT survive a refresh (${detail}). Try again, or check your connection.`)
     } finally {
+      if (pendingIfcSave.current === pending) pendingIfcSave.current = null
       setUploadProgress(prev => { if (!prev.has(id)) return prev; const next = new Map(prev); next.delete(id); return next })
     }
-  }
-
-  // Re-importing a name/kind that's already loaded removes the old scene
-  // object first (2026-07-28, per Maro, after a real incident: re-
-  // importing a permanently-broken "2018_Hospital_Electrical.ifc" without
-  // unloading the old one first left TWO scene objects with the identical
-  // name in the list — the old one, forever fileId: null, and the new one
-  // actually uploading. Several self-heal paths elsewhere (persist
-  // ActiveTransform/persistSiblingTransform/performUnloadElements) look up
-  // "the file with this name" via listModel3DFiles and attach whatever
-  // they find to *whichever scene object triggered the save*, with no way
-  // to tell the two apart by name alone — so the instant the real upload
-  // landed server-side, an unrelated interaction against the OLD, still-
-  // broken object could self-heal onto the NEW file's real id, making the
-  // wrong object show as saved while the actual new import stayed
-  // disconnected. Backend model3d_file.py already treats same name/kind as
-  // "this is a re-import, replace it" for the persisted row (create_file's
-  // own docstring) — this just makes the *client-side* scene object follow
-  // the identical rule, so name+kind stays a genuinely unique key and that
-  // whole class of misattachment can't happen at all.
-  const unloadExistingNamesake = async (name: string, kind: Model3DKind) => {
-    const existing = sceneObjects.find(o => o.name === name && o.kind === kind)
-    if (!existing) return
-    if (kind === 'ifc') await performUnloadIfc(existing.id)
-    else performUnloadMesh(existing.id)
   }
 
   const handleAssembleEquipment = async (names: string[], label: string) => {
@@ -4307,7 +4286,7 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
     const bytes = await new GLTFExporter().parseAsync(group, { binary: true, onlyVisible: false })
     const file = new File([bytes as ArrayBuffer], name, { type: 'model/gltf-binary' })
     const asset=await importSiteAsset(projectId,file,'Equipment',()=>{})
-    if (restoreStartedForProjectIdRef.current !== projectId) throw new Error('Assembly saved in the previous project. Open that project to use it.')
+    if (restoreSessionRef.current?.projectId !== projectId) throw new Error('Assembly saved in the previous project. Open that project to use it.')
     const id=crypto.randomUUID(),inputs=parts.map(p=>p.id),previousHidden=new Set(hiddenIds)
     await siteScene.save([...siteScene.scene.items,{id,name,kind:'asset',asset_id:asset.id,...asset.dimensions,
       operation_inputs:parts.map(p=>'fileId' in p && p.fileId?'file:'+p.fileId:p.id),generator_version:1,up_axis:settings.upAxis,units:'m',position:{x:anchor.x,y:anchor.y,z:anchor.z},
@@ -4336,8 +4315,8 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   // Progress Variance panel's own "Convert" button (site_capture.py's
   // POST .../convert) — see that endpoint's own header for why that
   // conversion has no safe way to happen in a browser tab at this scale.
-  const handleImportPointCloud = async (file: File) => {
-    if (!selectedProject) return
+  const handleImportPointCloud = async (file: File, signal: AbortSignal) => {
+    if (!selectedProject || signal.aborted) return
     setImporting(true)
     clearImportErrorsForFile(file.name)
     try {
@@ -4348,16 +4327,20 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
 
       if (kind === 'e57') {
         const capture = await uploadSiteCapture(selectedProject.id, name, capturedAt, kind, sourceUpAxis, file)
+        if (signal.aborted) return
         setSiteCaptures(prev => [...prev, capture])
         addImportError(`"${name}" uploaded as a raw Site Capture dated today — open the Point Cloud panel and click "Convert" before it can be loaded in the viewport (can take several minutes for a large scan).`)
         return
       }
 
-      await unloadExistingNamesake(name, 'mesh')
       const cloud = await parseXyzFile(file)
+      if (signal.aborted) return
       const capture = await uploadSiteCapture(selectedProject.id, name, capturedAt, kind, sourceUpAxis, file)
+      if (signal.aborted) return
       setSiteCaptures(prev => [...prev, capture])
       setCachedPointCloud(capture.id, cloud)
+      const previous = sceneObjectsRef.current.find(o => o.kind === 'mesh' && o.name === name && o.object.userData.siteCaptureId)
+      if (previous) performUnloadMesh(previous.id)
       const object = createPointCloudObject(cloud)
       const id = crypto.randomUUID()
       object.name = name
@@ -4367,39 +4350,56 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
       setCaptureSceneObjectIds(prev => ({ ...prev, [capture.id]: id }))
       addImportError(`"${name}" (${cloud.count.toLocaleString()} points) imported and saved as a Site Capture dated today — open the Point Cloud panel to rename/re-date it or run a variance test against it.`)
     } catch (err) {
-      addImportError(err instanceof Error ? err.message : 'Failed to import point cloud')
+      if (!signal.aborted) addImportError(err instanceof Error ? err.message : 'Failed to import point cloud')
     } finally {
-      setImporting(false)
-      setGeometryPhase('')
+      if (!signal.aborted) { setImporting(false); setGeometryPhase('') }
     }
   }
 
-  // Textured OBJ+MTL+texture sets are saved since 2026-09-30 (per Maro —
-  // they used to be session-only): the whole set is packed into one file
-  // (fileBundle.ts) and persisted as an ordinary mesh Model3DFile, so the
-  // restore path below unpacks it and reloads it through loadTexturedObj.
   const handleImportIfc = async (file: File, sourceUpAxis: UpAxis, name: string) => {
+    const session = restoreSessionRef.current
+    if (restoringModels || !session || session.signal.aborted) return
+    const { signal } = session
     setImporting(true)
     clearImportErrorsForFile(file.name)
     try {
-      await unloadExistingNamesake(name, 'ifc')
-      const { loadIfcModel } = await import('./ifcModel')
-      const handle = await loadIfcModel(file, setGeometryPhase)
-      const id = `ifc-${handle.modelID}`
-      handle.object.name = name
-      handle.object.userData.sceneObjectId = id
-      setIfcHandles(prev => [...prev, handle])
-      setActiveIfcModelId(id)
-      setSelectedExpressId(null)
-      setSelectedExpressIds(new Set())
-      setSceneObjects(prev => [...prev, { id, name, kind: 'ifc', sourceUpAxis, object: handle.object, fileId: null }])
-      await enqueueUpload(() => persistModelFile(id, file, 'ifc', sourceUpAxis, name))
+      const { loadIfcModel, disposeIfcModel } = await import('./ifcModel')
+      if (signal.aborted) return
+      const handle = await loadIfcModel(file, phase => { if (!signal.aborted) setGeometryPhase(phase) })
+      let mounted = false
+      try {
+        if (signal.aborted) return
+        const id = `ifc-${handle.modelID}`
+        const existing = sceneObjectsRef.current.find(o => o.name === name && o.kind === 'ifc')
+        // The server atomically replaces the same name/kind. Never DELETE the
+        // old record while its replacement is still parsing or uploading.
+        const install = (fileId: string | null) => {
+          if (signal.aborted) return
+          handle.object.name = name
+          handle.object.userData.sceneObjectId = id
+          setIfcHandles(prev => [...prev, handle])
+          setActiveIfcModelId(id)
+          setSelectedExpressId(null)
+          setSelectedExpressIds(new Set())
+          setSceneObjects(prev => [...prev, { id, name, kind: 'ifc', sourceUpAxis, object: handle.object, fileId }])
+          mounted = true
+        }
+        // First imports retain the local preview. A replacement leaves the
+        // existing view and its saved ID intact if validation or upload fails.
+        if (!existing) install(null)
+        await enqueueUpload(() => persistModelFile(id, file, sourceUpAxis, name, signal, existing ? async savedId => {
+          await performUnloadIfc(existing.id, true)
+          install(savedId)
+        } : undefined))
+      } finally {
+        if (!mounted) disposeIfcModel(handle)
+      }
     } catch (err) {
+      if (signal.aborted) return
       addImportError(err instanceof Error ? err.message : 'Failed to import IFC file — see console for detail')
       console.error(err)
     } finally {
-      setImporting(false)
-      setGeometryPhase('')
+      if (!signal.aborted) { setImporting(false); setGeometryPhase('') }
     }
   }
 
@@ -4496,68 +4496,25 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   // re-render every time it changes.
   const elementTransformsRef = useRef<ElementTransform[]>([])
 
-  // Guards against this effect's restore work actually running twice for
-  // the same project (2026-07-20, real symptom: the same single persisted
-  // IFC file loading 4 separate times, each handle appearing one after
-  // another as its own slow parse finished — "IFC Data (4)" for one saved
-  // file). React 18 StrictMode (enabled in main.tsx, deliberately, to catch
-  // exactly this class of bug) double-invokes every effect in development —
-  // run, cleanup, run again — and this effect's own cleanup only sets
-  // `cancelled`, which the loop below only checks *between* files, not
-  // while one file's load is already in flight; a file whose restore had
-  // already started past that check when cleanup fired still finishes and
-  // gets pushed into state, so the second (real) invocation restoring
-  // everything again duplicates it. A ref (not state — this must be set
-  // synchronously, before the first `await`, and refs alone survive
-  // StrictMode's cleanup/remount within the same true mount) makes every
-  // invocation past the first a no-op for this project, however many times
-  // React happens to fire it.
-  const restoreStartedForProjectIdRef = useRef<string | null>(null)
+  // A project id alone cannot distinguish A → B → A. Give each mount its
+  // own lifetime, including a StrictMode trial mount. The first await below
+  // lets cleanup cancel that trial before issuing any requests.
+  const restoreSessionRef = useRef<{
+    projectId: string
+    signal: AbortSignal
+  } | null>(null)
 
   useEffect(() => {
     if (!selectedProject || !hasEverBeenActive) return
-    if (restoreStartedForProjectIdRef.current === selectedProject.id) return
-    restoreStartedForProjectIdRef.current = selectedProject.id
-    // Checked at every yield point below instead of a plain per-invocation
-    // `cancelled` boolean (2026-07-21 fix, per Maro: "the ifc model has
-    // disappeared again" — a real, silent regression from the ref-guard
-    // above, added 2026-07-20 to stop React 18 StrictMode's dev-only
-    // mount->cleanup->mount double-invoke from restoring the same file
-    // twice. StrictMode's cleanup still fires for the *first* invocation
-    // exactly as before, and a plain `cancelled` flag closed over that
-    // first invocation still flips true on that cleanup — but now the
-    // ref-guard also stops the *second* invocation (the one StrictMode
-    // intends to keep) from ever starting its own run at all, since the
-    // ref was already claimed. Net effect: every restore's real work
-    // belonged to the one invocation StrictMode was about to cancel, and
-    // nothing else was left to pick it up — models loaded, but every
-    // setIfcHandles/setSceneObjects call after the next `cancelled` check
-    // silently no-opped, so the viewport simply never showed them.
-    // Reading the ref's own current value instead of a closed-over
-    // boolean survives that exact double-invoke transparently (this run's
-    // project id is still what the ref holds, so every check below keeps
-    // passing) while still correctly stopping stale work the moment a
-    // genuinely different project's own restore effect claims the ref.
+    const controller = new AbortController()
+    const { signal } = controller
+    setRestoringModels(true)
+    const session = { projectId: selectedProject.id, signal }
+    restoreSessionRef.current = session
+    let release: (() => void) | undefined
+    const stale = () => signal.aborted
     setGeometryPhase('')
-    const projectIdForThisRestore = selectedProject.id
-    const stale = () => restoreStartedForProjectIdRef.current !== projectIdForThisRestore
     ;(async () => {
-      // Clears every previous project's own 3D scene state before this
-      // (possibly new) project's own restore runs below (2026-07-28, per
-      // Maro: "fix the root cause i only imported some glb objects" — a
-      // Hospital IFC dataset from a completely different, earlier-viewed
-      // project was still sitting in sceneObjects/ifcHandles, still
-      // rendered and interactive, its fileId now meaningless to whatever
-      // project is actually selected. FourD.tsx stays mounted across a
-      // project switch (PersistentFourD, see this effect's own header) and
-      // nothing ever reset these — a switch away and back just kept
-      // appending the new project's own files on top of the old one's,
-      // forever, for the life of the tab). Harmless on a project's first-
-      // ever activation too (everything's already empty then).
-      // Grabbed (and the ref emptied) before clearing, so they can be
-      // disposed below — see the dispose loop's own note.
-      const previousHandles = ifcHandlesRef.current
-      ifcHandlesRef.current = []
       setSceneObjects([])
       setIfcHandles([])
       setActiveIfcModelId(null)
@@ -4569,29 +4526,26 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
       setIsolatedElementKeys(new Set())
       setUnloadedElementsByFileId(new Map())
       brokenModelObjectIdsRef.current.clear()
-      // Reset first (2026-07-19), before any model for this (possibly new)
-      // project gets restored/loaded below — see ifcModel.ts's own
-      // sharedRecenterOffset/resetRecenterOffset header for why a project
-      // switch specifically needs this: without it, a second project's own
-      // first file would silently reuse whichever unrelated site
-      // coordinates the previous project's own offset happened to be.
-      const { resetRecenterOffset, disposeIfcModel } = await import('./ifcModel')
+      const { resetRecenterOffset, disposeIfcModel, loadIfcModel, getExpressIdFromGuid, resolveUnloadedId } = await import('./ifcModel')
+      if (stale()) return
       resetRecenterOffset()
-      // Actually release the previous project's models (2026-10-02, per
-      // Maro live: switching High Rise -> Snowdon -> Medical in one tab
-      // ended in web-ifc "Cannot enlarge memory ... 4294901760 bytes").
-      // The clears above only dropped them from React state; every model
-      // stayed open inside web-ifc (and its GPU buffers alive) for the life
-      // of the tab, so each project switch stacked another project's
-      // models on top. try/catch: a handle whose engine already aborted
-      // (e.g. out of memory) can throw on close — that must never block
-      // the new project's restore.
-      for (const handle of previousHandles) {
-        try { disposeIfcModel(handle) } catch (err) { console.warn('Failed to dispose previous project model', err) }
+      // Switch project can unmount the workspace entirely. Release both GPU
+      // buffers and web-ifc engines here, even if no other project opens.
+      release = () => {
+        resetRecenterOffset()
+        for (const handle of ifcHandlesRef.current) {
+          try { disposeIfcModel(handle) } catch (err) { console.warn('Failed to dispose previous project model', err) }
+        }
+        for (const item of sceneObjectsRef.current) {
+          if (item.kind !== 'mesh') continue
+          try { disposeObject3D(item.object) } catch (err) { console.warn('Failed to dispose previous project mesh', err) }
+        }
+        ifcHandlesRef.current = []
+        sceneObjectsRef.current = []
       }
       let listFailure: unknown = null
       const [files, transforms] = await Promise.all([
-        listModel3DFiles(selectedProject.id).catch(err => { listFailure = err; return [] }),
+        listModel3DFiles(selectedProject.id).catch(err => { listFailure = err; return null }),
         listElementTransforms(selectedProject.id).catch(err => { listFailure ??= err; return [] }),
       ])
       if (stale()) return
@@ -4600,7 +4554,7 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
       // already-unloaded elements without a second round-trip; each file's
       // own persisted removals get re-applied to its handle right after
       // loadIfcModel below.
-      setUnloadedElementsByFileId(new Map(files.map(f => [f.id, f.unloaded_elements ?? []])))
+      if (files) setUnloadedElementsByFileId(new Map(files.map(f => [f.id, f.unloaded_elements ?? []])))
       // Distinguishes "you genuinely have no saved models" from "the
       // request to check failed" (2026-07-11) — these two used to look
       // identical (both landed on an empty `files` array), which is
@@ -4619,48 +4573,31 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
 
       const applyTransform = applyElementTransform
 
-      // Downloads are kicked off for every file up front, in parallel
-      // (2026-07-17, per Maro: "only loaded 3 out of 6 ifc files" on
-      // reload — this used to await each file's network download AND its
-      // web-ifc parse, one whole file at a time, before even starting the
-      // next file's download; for 6 real building-scale IFC files that's
-      // 6x the network latency stacked up serially before the last file's
-      // parse even begins). The actual web-ifc parse below (OpenModel/
-      // LoadAllGeometry) stays sequential, one file at a time — those run
-      // against the single shared IfcAPI WASM instance (getApi(), same
-      // module), and unlike a plain fetch there's no prior art in this
-      // codebase for calling into it from more than one file's load at
-      // once, so this only overlaps the safe, side-effect-free part
-      // (pure network I/O) rather than gambling on WASM concurrency it's
-      // never been exercised under.
-      void pruneModel3DFileCache(selectedProject.id, files.map(f => f.id))
-      const downloads = files.map(file => downloadModel3DFile(file).then(
-        blob => ({ file, blob, error: null as unknown }),
-        error => ({ file, blob: null as Blob | null, error }),
-      ))
+      // A failed listing cannot authorise pruning the local cache.
+      if (!files) return
 
       // Every restore failure gets its own entry in importErrors instead of
       // overwriting the last one (silently losing files was impossible to
       // diagnose because only the LAST failure ever survived).
       const reportRestoreFailure = (message: string) => { if (!stale()) { setGeometryPhase(''); addImportError(message) } }
 
-      for (const download of downloads) {
+      for await (const { file, blob, error: downloadError } of downloadSavedModels(selectedProject.id, files, signal)) {
         if (stale()) return
-        const { file, blob, error: downloadError } = await download
-        if (downloadError) {
+        if (!blob) {
           console.error(`Failed to download persisted model "${file.name}"`, downloadError)
           const detail = downloadError instanceof Error ? downloadError.message : String(downloadError)
           reportRestoreFailure(`"${file.name}" was saved but failed to download on reload (${detail}).`)
           continue
         }
+        let uncommitted: IfcModelHandle | undefined
         try {
-          const restoredFile = new File([blob as Blob], file.name)
+          const restoredFile = new File([blob], file.name)
           const wholeFileTransform = transforms.find(t => t.model3d_file_id === file.id && t.element_ref === null)
           if (file.kind === 'ifc') {
-            const { loadIfcModel } = await import('./ifcModel')
             const handle = await loadIfcModel(restoredFile, phase => { if (!stale()) setGeometryPhase(phase) })
-            if (!stale()) setGeometryPhase('')
-            if (stale()) { const { disposeIfcModel } = await import('./ifcModel'); disposeIfcModel(handle); return }
+            uncommitted = handle
+            if (stale()) return
+            setGeometryPhase('')
             applyTransform(handle.object, wholeFileTransform)
             // Element-scoped transforms (2026-07-11) — a specific IFC
             // sub-element repositioned independently of its parent model,
@@ -4669,7 +4606,6 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
             // Viewport3D.tsx's own activeObject derivation).
             const elementTransforms_ = transforms.filter(t => t.model3d_file_id === file.id && t.element_ref !== null)
             if (elementTransforms_.length > 0) {
-              const { getExpressIdFromGuid } = await import('./ifcModel')
               restoreIfcPlacements(handle.object, elementTransforms_, guid => parseSplitElementRef(guid) ? undefined : getExpressIdFromGuid(handle, guid))
             }
             // "Unload Selected"/"Reload IFC" (2026-07-26, per Maro: "if i
@@ -4682,7 +4618,6 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
             // remove).
             const persistedUnloaded = file.unloaded_elements ?? []
             if (persistedUnloaded.length > 0) {
-              const { resolveUnloadedId } = await import('./ifcModel')
               for (const entry of persistedUnloaded) splitExclusions(handle).add(entry.guid)
               const unloadedExpressIds = persistedUnloaded
                 .map(e => resolveUnloadedId(handle, e.guid))
@@ -4691,6 +4626,7 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
             }
             const id = `ifc-${handle.modelID}`
             handle.object.userData.sceneObjectId = id
+            uncommitted = undefined
             setIfcHandles(prev => [...prev, handle])
             setSceneObjects(prev => [...prev, {
               id, name: file.name, kind: 'ifc', sourceUpAxis: file.source_up_axis, object: handle.object, fileId: file.id,
@@ -4706,7 +4642,7 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
               if (!obj || !mtl) throw new Error('Saved textured OBJ is missing its .obj or .mtl')
               return loadTexturedObj(obj, mtl, parts.filter(f => f !== obj && f !== mtl))
             })()
-            if (stale()) return
+            if (stale()) { disposeObject3D(object); return }
             applyTransform(object, wholeFileTransform)
             // Any embedded clip was already baked into real ElementKeyframe
             // rows once, at original import time (handleImport3D's own
@@ -4733,6 +4669,7 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
             }])
           }
         } catch (err) {
+          if (stale()) return
           // Same silent-failure gap as persistModelFile's own 2026-07-11 fix
           // (see its comment) — this loop's try/catch kept one bad file from
           // taking the rest of the restore down, which is right, but the
@@ -4745,15 +4682,20 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
           console.error(`Failed to restore persisted model "${file.name}"`, err)
           const detail = err instanceof Error ? err.message : String(err)
           reportRestoreFailure(`"${file.name}" was saved but failed to restore on reload (${detail}).`)
+        } finally {
+          if (uncommitted) {
+            try { disposeIfcModel(uncommitted) } catch (err) { console.warn('Failed to release unfinished IFC', err) }
+          }
         }
       }
-    })()
-    // No cleanup here (2026-07-21) — see stale()'s own header just above:
-    // restoreStartedForProjectIdRef is the real guard against both stale
-    // work (a later project switch) and StrictMode's double-invoke (a
-    // same-project remount), so there's nothing left for an unmount
-    // cleanup to correctly do — a plain `cancelled = true` here is exactly
-    // the bug this fix removes.
+    })().catch(error => {
+      if (!stale()) addImportError(sectionBoxErrorMessage(error, 'Failed to open saved models. Please reload.'))
+    }).finally(() => { if (!stale()) setRestoringModels(false) })
+    return () => {
+      controller.abort()
+      restoreSessionRef.current = null
+      release?.()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProject?.id, hasEverBeenActive])
 
@@ -4763,18 +4705,20 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
   // Renamed from handleUnloadIfc — requestUnloadModel below is what
   // DataPanel actually calls now, this is just the part that does the
   // disposal once a decision about any attached links/keyframes is made.
-  const performUnloadIfc = async (id: string) => {
-    const handle = ifcHandles.find(h => `ifc-${h.modelID}` === id)
+  const performUnloadIfc = async (id: string, replaced = false) => {
+    const handle = ifcHandlesRef.current.find(h => `ifc-${h.modelID}` === id)
     if (!handle) return
+    if (!replaced && pendingIfcSave.current?.id === id) pendingIfcSave.current.unloaded = true
     const { disposeIfcModel } = await import('./ifcModel')
+    if (!ifcHandlesRef.current.includes(handle)) return
     disposeIfcModel(handle)
     setIfcHandles(prev => prev.filter(h => h !== handle))
     // Per Maro's explicit follow-up: "ofcourse if i unload, i expect the
     // data not to persist so you dont endlessly store unneccessary data" —
     // no fileId yet means the upload is still in flight; persistModelFile's
     // own post-upload check cleans that case up once it lands instead.
-    const fileId = sceneObjects.find(o => o.id === id)?.fileId
-    if (fileId) deleteModel3DFile(fileId).catch(() => {})
+    const fileId = sceneObjectsRef.current.find(o => o.id === id)?.fileId
+    if (fileId && !replaced) deleteModel3DFile(fileId).catch(() => {})
     setSceneObjects(prev => prev.filter(o => o.id !== id))
     setActiveIfcModelId(prev => (prev === id ? (ifcHandles.find(h => h !== handle) ? `ifc-${ifcHandles.find(h => h !== handle)!.modelID}` : null) : prev))
     if (activeIfcModelId === id) {
@@ -8466,18 +8410,26 @@ export function FourD({ active = true }: { active?: boolean } = {}) {
         <input ref={importInputRef} type="file" accept=".ifc" multiple onChange={handleFileSelected} className="hidden" />
         <button
           onClick={() => importInputRef.current?.click()}
-          disabled={importing}
-          title="Import an IFC model into the viewport. Exporting from Revit? File type IFC (not IfcXML/zip) — turn on Export base quantities (Property Sets tab) and Keep Tessellated Geometry as Triangulation (Advanced tab)."
+          disabled={importing || restoringModels}
+          title={restoringModels ? "Opening saved models…" : "Import an IFC model into the viewport. Exporting from Revit? File type IFC (not IfcXML/zip) — turn on Export base quantities (Property Sets tab) and Keep Tessellated Geometry as Triangulation (Advanced tab)."}
           className="text-xs px-2.5 py-1 rounded-md border border-gray-300 dark:border-prosota-line bg-white dark:bg-prosota-panel text-gray-600 dark:text-prosota-muted hover:bg-gray-50 dark:hover:bg-prosota-panel2 disabled:opacity-50"
         >
-          ⬆ Import IFC
+          {restoringModels ? 'Opening models…' : '⬆ Import IFC'}
         </button>
         <button className="text-xs px-2.5 py-1 rounded-md border dark:border-prosota-line" onClick={()=>{setSiteToolsOpen(true);setAssetImportRequest(v=>v+1);setSideDockFocus(previous=>({id:'site-tools',token:(previous?.token??0)+1}))}}>Import 3D</button>
-        <input hidden ref={pointCloudImportRef} type="file" accept=".xyz,.e57" multiple onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';for(const file of files)importQueueRef.current=importQueueRef.current.then(()=>handleImportPointCloud(file))}} />
+        <input hidden ref={pointCloudImportRef} type="file" accept=".xyz,.e57" multiple onChange={e => {
+          const files = Array.from(e.target.files || [])
+          e.target.value = ''
+          const signal = restoreSessionRef.current?.signal
+          if (!signal) return
+          for (const file of files) {
+            importQueueRef.current = importQueueRef.current.then(() => handleImportPointCloud(file, signal))
+          }
+        }} />
         <button className="text-xs px-2.5 py-1 rounded-md border dark:border-prosota-line" onClick={()=>pointCloudImportRef.current?.click()}>Import point cloud</button>
         <button
           onClick={() => setIntegratedIfcExportOpen(true)}
-          disabled={!selectedProject || !period || !costPeriod || importing || uploadProgress.size > 0}
+          disabled={!selectedProject || !period || !costPeriod || restoringModels || importing || uploadProgress.size > 0}
           className="text-xs px-2.5 py-1 rounded-md border border-gray-300 dark:border-prosota-line bg-white dark:bg-prosota-panel text-gray-600 dark:text-prosota-muted hover:bg-gray-50 dark:hover:bg-prosota-panel2 disabled:opacity-50"
         >Export IFC</button>
         {planningImports.length > 0 && selectedProject && period && costPeriod && <IntegratedIfcImportDialog

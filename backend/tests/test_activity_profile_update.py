@@ -20,7 +20,7 @@ class ActivityProfileUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.stack.close)
         self.activity = SimpleNamespace(
             id=uuid.uuid4(), project_id=uuid.uuid4(), schedule_period_id=uuid.uuid4(),
-            code="A-001", animation_profile_id=uuid.uuid4(),
+            code="A-001", animation_profile_id=uuid.uuid4(), is_archive_container=False,
         )
         self.db = SimpleNamespace(commit=AsyncMock(), refresh=AsyncMock())
         self.mocks = {}
@@ -58,6 +58,16 @@ class ActivityProfileUpdateTests(unittest.IsolatedAsyncioTestCase):
             await service.update_activity(self.db, self.activity.id, ActivityUpdate(animation_profile_id=uuid.uuid4()))
         self.assertEqual(self.activity.animation_profile_id, previous)
         self.db.commit.assert_not_awaited()
+
+    async def test_archive_container_rejects_profile_changes(self):
+        self.activity.is_archive_container = True
+        previous = self.activity.animation_profile_id
+        with self.assertRaises(HTTPException) as error:
+            await service.update_activity(self.db, self.activity.id, ActivityUpdate(animation_profile_id=None))
+        self.assertEqual(error.exception.status_code, 422)
+        self.assertEqual(self.activity.animation_profile_id, previous)
+        self.db.commit.assert_not_awaited()
+        self.cpm.assert_not_awaited()
 
     async def test_baseline_cannot_be_edited(self):
         previous = self.activity.animation_profile_id
